@@ -1,0 +1,12 @@
+.models
+.npm-cache
+.pytest_cache
+.study
+.test-*
+.uv-cache
+.venv
+__pycache__
+dist
+node_modules
+.git
+vvv.md
