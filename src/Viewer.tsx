@@ -2,7 +2,7 @@ import {useState,useEffect} from 'react'
 import {ChevronLeft,ChevronRight,Download,ZoomIn,ZoomOut} from 'lucide-react'
 import {List,Search} from 'lucide-react'
 import {Rich} from './Content'
-import {api,Page,Ref,Source,pageName} from './data'
+import {api,downloadSource,isBrowserMode,Page,Ref,Source,pageName} from './data'
 
 export function Viewer({source,location}:{source:Source,location:Ref}){
   const [n,setN]=useState(location.n)
@@ -35,7 +35,7 @@ export function Viewer({source,location}:{source:Source,location:Ref}){
       <div className="space"/>
       <button title="Zoom out" className="icon" disabled={zoom<=1} onClick={()=>setZoom(zoom-.5)}><ZoomOut/></button>
       <button title="Zoom in" className="icon" disabled={zoom>=3} onClick={()=>setZoom(zoom+.5)}><ZoomIn/></button>
-      <a className="icon" href={'/api'+path+'/original'} title="Download original" download><Download/></a>
+      <a className="icon" href={'/api'+path+'/original'} title="Download original" download onClick={e=>{if(isBrowserMode()){e.preventDefault();downloadSource(source.id)}}}><Download/></a>
     </div>
     <div className="reader">
     {expanded&&<aside className="outline">
@@ -53,7 +53,7 @@ export function Viewer({source,location}:{source:Source,location:Ref}){
     </div>
     {error||!data?<p>{error||'Loading…'}</p>:<>
       {tab==='view'&&source.preview!=='outline'?<div className="viewport">
-        {source.preview==='pdf'?<img alt={data.title} style={{width:zoom*100+'%'}} src={'/api'+path+'/image/'+n}/>:<div className="slide" style={{aspectRatio:data.ratio,width:zoom*100+'%',background:data.background}}>
+        {source.preview==='pdf'&&!isBrowserMode()?<img alt={data.title} style={{width:zoom*100+'%'}} src={'/api'+path+'/image/'+n}/>:<div className="slide" style={{aspectRatio:data.ratio,width:zoom*100+'%',background:data.background}}>
           {data.boxes.map((b,i)=><div key={i} style={{position:'absolute',overflow:'hidden',left:b.x+'%',top:b.y+'%',width:b.w+'%',height:b.h+'%',fontSize:(b.size||1.85)+'cqw',background:b.bg,fontWeight:b.bold?700:400,color:b.color||'#222'}}>
             {b.text}
             {b.image&&<img alt="Slide illustration" src={'/api'+path+'/image/'+b.image}/>}

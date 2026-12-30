@@ -17,7 +17,7 @@ import {FolderOpen,GraduationCap,Network,Sigma,LayoutGrid,FolderCog,MessagesSqua
 import {FileGlyph,Spark,ToolArt,Diagram} from './Art'
 import {Viewer} from './Viewer'
 import {Practice} from './Study'
-import {api,pageName,plain,Book,Entry,Source,Part,Ref,Notebook} from './data'
+import {api,downloadSource,isBrowserMode,pageName,plain,Book,Entry,Source,Part,Ref,Notebook} from './data'
 
 const tools=[['summary','Summary'],['cards','Flashcards'],['quiz','Quiz'],['guide','Study guide'],['map','Mind map'],['formulas','Formula sheet']]
 type Modal = {title:string,content:React.ReactNode,wide?:boolean}
@@ -152,8 +152,8 @@ function App(){
       <h3>{book?.name} {book?.sample?<small>Example notebook</small>:null}</h3>
       <p>Stored locally on this device. {book?.sample?'This notebook contains original example files and an illustrated sample chat. Create a new notebook for your own material.':''}</p>
       <button className="secondary" disabled={work} onClick={()=>rename()}><PenLine/> Edit notebook details</button>
-      <h3><HardDrive/> On-device study tools</h3>
-      <p>MiniLM semantic search {modelInfo.rerank?'· Neural reranking enabled':''}. Check important claims against the cited slides.</p>
+      <h3><HardDrive/> {isBrowserMode()?'In-browser study tools':'On-device study tools'}</h3>
+      <p>{isBrowserMode()?'Keyword & phrase retrieval running directly in your browser. Run Folio locally for MiniLM semantic search and Qwen AI.':'MiniLM semantic search'+(modelInfo.rerank?' · Neural reranking enabled':'')+'. Check important claims against the cited slides.'}</p>
       <label>Answer model <select aria-label="Answer model" disabled={work} defaultValue={modelInfo.model} onChange={async e=>{
         const name=e.target.value
         close();wait('model')
@@ -167,7 +167,7 @@ function App(){
     show('Add sources',<><button className="drop" onClick={()=>input.current?.click()} onDragOver={e=>e.preventDefault()}
       onDrop={e=>{e.preventDefault();upload(Array.from(e.dataTransfer.files))}}>
       <UploadCloud/><b>Drop files here or click to browse</b>
-      <span>PPTX, PPT or PDF · Up to 50 MB each</span></button>
+      <span>{isBrowserMode()?'PPTX, PDF, TXT or MD · Up to 50 MB each':'PPTX, PPT or PDF · Up to 50 MB each'}</span></button>
       <p className="muted">Up to 300 pages per file. Your files are processed on this device. Legacy PPT support may be limited.</p></>)
   }
   async function upload(list:File[]){
@@ -262,7 +262,7 @@ function App(){
   const count=selected.length+' source'+(selected.length===1?'':'s')
   const menuToggle=(id:string)=>openMenu(menu===id?'':id)
   return <div className="app">
-    <input type="file" hidden multiple accept=".ppt,.pptx,.pdf" ref={input} onChange={e=>{upload(Array.from(e.target.files||[]));e.target.value=''}}/>
+    <input type="file" hidden multiple accept={isBrowserMode()?'.pptx,.pdf,.txt,.md':'.ppt,.pptx,.pdf'} ref={input} onChange={e=>{upload(Array.from(e.target.files||[]));e.target.value=''}}/>
     <header className="top">
       <button className="brand" title="Notebook dashboard" disabled={work} onClick={()=>navigate(true)}><img src="/folio.svg" alt=""/>Folio</button><i/>
       <button className="library-link" disabled={work} onClick={()=>navigate(true)} title="Library"><LayoutGrid/><span>Library</span></button>
@@ -309,7 +309,7 @@ function App(){
                 <FileGlyph pdf={s.preview==='pdf'}/><span title={s.name}><b>{s.name}</b><small>{s.count} {pageName(s).toLowerCase()}{s.count!==1?'s':''}{s.gaps.length>0?' · '+s.gaps.length+' unreadable':''}</small></span></button>
               <div className="menu-root">
                 <button className="icon more" title={'Options for '+s.name} onClick={()=>menuToggle(s.id)}><Ellipsis/></button>
-                {menu===s.id&&<div className="menu source-menu"><a href={'/api/sources/'+s.id+'/original'} download><Download/>Download</a>
+                {menu===s.id&&<div className="menu source-menu"><a href={'/api/sources/'+s.id+'/original'} download onClick={e=>{if(isBrowserMode()){e.preventDefault();downloadSource(s.id)}}}> <Download/>Download</a>
                 <button disabled={work} onClick={()=>confirmDelete('/sources/'+s.id,'source',s.name+' and all answers, study materials and revision cards using this source will be deleted.')}><Trash2/>Delete source</button></div>}
               </div>
               <input type="checkbox" disabled={work} checked={selected.includes(s.id)} aria-label={'Include '+s.name} onChange={()=>choose(selected.includes(s.id)?selected.filter(x=>x!==s.id):[...selected,s.id])}/>
