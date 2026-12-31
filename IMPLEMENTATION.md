@@ -70,3 +70,7 @@ Run the Python suite, production build and the Chrome suites from the README. Th
 - [x] Save a choice of local Ollama, personal Gemini, Claude or OpenAI key, chat handoff or excerpts per signed-in account in this browser.
 - [x] Simulate model responses, source numbering, provider switching and chat handoff destinations.
 - [ ] Validate with a real paid API or an installed local Ollama model.
+
+- [x] Keep email sign-in aligned with the other buttons. Show chat-provider shortcuts in Account and notebook chat, including for guests. Validate the saved citations for desktop answers.
+
+- [x] Discover installed Ollama models on request and allow guest local answers without a key.

@@ -36,6 +36,21 @@ def study(client, book, ids, question, action="chat"):
                        json={"question":question, "sources":ids})
 
 
+def test_desktop_model_references(client):
+    book = sample(client)
+    ids = [book["sources"][0]["id"]]
+    hit = study(client, book, ids, "Summarize my selected sources", "search").json()[0]
+    endpoint = "/api/books/" + book["id"] + "/model-answer"
+    body = dict(question="Example", sources=ids, provider="gemini",
+                points=[dict(text="Example answer", ref=hit["ref"])])
+    result = client.post(endpoint, json=body)
+    assert result.status_code == 200, result.text
+    assert result.json()["mode"] == "Gemini"
+    client.delete("/api/entries/" + result.json()["id"])
+    hit["ref"]["quote"] = "No match"
+    assert client.post(endpoint, json=body).status_code == 409
+
+
 def test_reading_annotation_and_backup(client, tmp_path):
     from backup import copy_library
 

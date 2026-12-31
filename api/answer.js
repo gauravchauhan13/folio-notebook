@@ -5,6 +5,14 @@ const providers={
 }
 export default async function answer(req,res){
   res.setHeader('Cache-Control','no-store')
+  const origin=req.headers.origin
+  if(['http://127.0.0.1:8765','http://localhost:8765'].includes(origin)){
+    res.setHeader('Access-Control-Allow-Origin',origin)
+    res.setHeader('Vary','Origin')
+    res.setHeader('Access-Control-Allow-Methods','POST, OPTIONS')
+    res.setHeader('Access-Control-Allow-Headers','Authorization, Content-Type')
+    if(req.method==='OPTIONS')return res.status(204).end()
+  }
   const fail=status=>res.status(status).json({error:'Answer unavailable'})
   if(req.method!=='POST')return fail(405)
   const bearer=req.headers.authorization

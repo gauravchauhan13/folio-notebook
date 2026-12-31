@@ -129,6 +129,23 @@ class Study(BaseModel):
     question: str = Field(default="", max_length=1200)
 
 
+class AnswerReference(BaseModel):
+    source: str
+    n: int
+    field: str
+    quote: str = Field(min_length=1, max_length=20000)
+
+
+class AnswerPoint(BaseModel):
+    text: str = Field(min_length=1, max_length=2400)
+    ref: AnswerReference
+
+
+class ModelAnswer(Study):
+    provider: str = Field(pattern="^(openai|gemini|claude|ollama)$")
+    points: list[AnswerPoint] = Field(min_length=1, max_length=6)
+
+
 class Passage(BaseModel):
     color: str | None = Field(default=None, pattern="^(yellow|pink|mint|lilac)$")
     offset: int | None = Field(default=None, ge=0)
@@ -415,6 +432,26 @@ def reading(bid: str, body: Study):
         return result
 
 
+@app.post("/api/books/{bid}/model-answer")
+def model_answer(bid: str, body: ModelAnswer):
+    with db() as c:
+        validate(c, bid, body.sources)
+        if not body.question.strip() or body.marks not in (0, 2, 5, 10, 15):
+            raise HTTPException(400, "Check your question and marks.")
+        for point in body.points:
+            ref = point.ref
+            if ref.source not in body.sources or not c.execute(
+                "select 1 from chunks where source=? and n=? and field=? and body=?",
+                (ref.source, ref.n, ref.field, ref.quote),
+            ).fetchone():
+                raise HTTPException(409, "Source passage changed. Ask again.")
+        mode = {"openai": "OpenAI", "claude": "Claude", "gemini": "Gemini", "ollama": "Ollama"}[body.provider]
+        if body.marks:
+            mode += f" · {body.marks} marks"
+        return entry(c, bid, "chat", body.question.strip(),
+                     [point.model_dump() for point in body.points], body.sources, mode)
+
+
 @app.post("/api/books/{bid}/study/{action}")
 def study(bid: str,action: str,body: Study):
     with db() as c:
@@ -458,7 +495,8 @@ def study(bid: str,action: str,body: Study):
         parts = retrieval.practice(rows)
         mode = "Fill in the blank"
     elif action == "search":
-        return [dict(text=r["body"],heading=r["title"],ref=retrieval.cite(r)) for r in retrieval.rank(q,rows)]
+        matches = rows[:6] if q == "Summarize my selected sources" else retrieval.rank(q, rows)
+        return [dict(text=r["body"],heading=r["title"],ref=retrieval.cite(r)) for r in matches]
     else:
         raise HTTPException(400,"Choose a study tool or ask a question.")
     if not parts:

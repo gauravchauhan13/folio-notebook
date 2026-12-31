@@ -1,4 +1,4 @@
-import {currentAccount,generate,names,settingsFor,isWeb} from './answerModel'
+import {currentAccount,generate,names,guestSettings,settingsFor,isWeb} from './answerModel'
 import {openDB} from 'idb'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import type {Book, Entry, Notebook, Page, Part, Ref, Source} from './data'
@@ -339,11 +339,10 @@ function err(detail: string): never {
   throw new Error(detail)
 }
 
-type ModelAnswer={revision:string,id:string,mode:string,parts?:Part[]}
+type ModelAnswer={revision:string,id:string|undefined,mode:string,parts?:Part[]}
 async function modelAnswer(bid:string,body:unknown):Promise<ModelAnswer|undefined>{
   const id=await currentAccount()
-  if(!id)return
-  const settings=await settingsFor(id).catch(()=>null)
+  const settings=id?await settingsFor(id).catch(()=>null):guestSettings()
   if(!settings||settings.provider==='excerpts'||isWeb(settings.provider))return
   const {question='',sources=[],marks}=body as {question?:string,sources?:string[],marks?:number}
   const revision=await libraryRevision()

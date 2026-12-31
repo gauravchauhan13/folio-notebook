@@ -7,7 +7,7 @@ const files=(await readdir('dist',{recursive:true,withFileTypes:true}))
 await writeFile('dist/sw.js',`
 const name='folio-shell-${randomUUID()}'
 const files=${JSON.stringify(files)}
-self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(c=>c.addAll(files))))
+self.addEventListener('install',e=>e.waitUntil(caches.open(name).then(c=>c.addAll(files)).then(()=>self.skipWaiting())))
 self.addEventListener('activate',e=>e.waitUntil((async()=>{
   for(const k of await caches.keys())if(k.startsWith('folio-shell-')&&k!==name)await caches.delete(k)
   await self.clients.claim()

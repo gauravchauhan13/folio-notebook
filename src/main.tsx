@@ -1,7 +1,7 @@
-import {currentAccount,isWeb,names,settingsFor,webChats} from './answerModel'
-import {AnswerNotice} from './AnswerSettings'
+import {currentAccount,isWeb,names,settingsFor,webChats,generate,guestSettings} from './answerModel'
+import {AnswerNotice,AnswerSettings} from './AnswerSettings'
 import {SlidingNav} from './SlidingNav'
-import {BackgroundSync} from './Cloud'
+import {BackgroundSync,useIdentity} from './Cloud'
 import {Desk,deskTab,Hit} from './Desk'
 import {useFocus} from './Focus'
 import {StickyEditor,paper} from './Stationery'
@@ -54,6 +54,11 @@ function Editor({title='',body,submit,label}:{title?:string,body?:string,submit:
     {body!==undefined&&<textarea placeholder="Write your note…" name="text" defaultValue={body} maxLength={80000} rows={10}/>}
     <button className="primary">{label}</button>
   </form>
+}
+
+function ChatModels(){
+  const user=useIdentity()
+  return <AnswerSettings id={user?.id} key={user?.id||'guest'}/>
 }
 
 function App(){
@@ -355,15 +360,29 @@ Training cycle
     }
     wait(action)
     try{
-      if(action==='chat'&&isBrowserMode()){
+      if(action==='chat'){
         const account=await currentAccount()
-        const provider=account?(await settingsFor(account).catch(()=>null))?.provider:undefined
+        const settings=account?await settingsFor(account).catch(()=>null):guestSettings()
+        const provider=settings?.provider
         if(provider&&isWeb(provider)){
           const hits=await api<Part[]>(base+'/study/search',{question:q,sources:selected})
           const passages=hits.slice(0,6).map((part,i)=>'['+(i+1)+'] '+part.heading+'\n'+part.text.slice(0,1600))
           const draft=['Answer using the excerpts below and cite their numbers. If the excerpts are insufficient, say so.',q,marks?marks+' marks':'',...passages].filter(Boolean).join('\n\n')
           ask(q)
           show('Continue in '+names[provider],<ChatHandoff draft={draft} url={webChats[provider]} name={names[provider]} hasSources={!!hits.length}/>)
+          return
+        }
+        if(!isBrowserMode()&&settings&&settings.provider!=='excerpts'){
+          const hits=await api<Part[]>(base+'/study/search',{question:q,sources:selected})
+          if(!hits.length)throw Error('No matching passages. Try a term from the selected sources.')
+          const points=await generate(account,settings,q,hits.slice(0,6).map(hit=>hit.text.slice(0,1800)),marks)
+            .catch(()=>{throw Error('Could not reach '+names[settings.provider]+'. Check AI models or choose the desktop model.')})
+          if(!points.length)throw Error('The model could not support an answer from these sources.')
+          if(await currentAccount()!==account)throw Error('Account changed. Please ask again.')
+          await api(base+'/model-answer',{question:q,sources:selected,marks,provider:settings.provider,
+            points:points.map(({text,index})=>({text,ref:hits[index].ref}))})
+          await load()
+          scrollEnd()
           return
         }
       }
@@ -447,6 +466,7 @@ Training cycle
       </section>
       <section className={'panel chat '+(mobile==='Chat'?'visible':'')}>
         <header><MessageSquareText/><h2>Chat</h2>
+          <button type="button" className="model-launch" disabled={work} onClick={()=>show('AI models',<ChatModels/>)}>AI models</button>
           <button className="icon" title="Chat history" onClick={()=>show('Chat history',<div className="list">
             {chats.length?chats.slice().reverse().map(e=><button key={e.id} onClick={()=>openEntry(e)}><MessageSquareText/><span>{e.title}</span><ChevronRight/></button>):'No questions yet.'}
           </div>)}><History/></button>
@@ -492,7 +512,7 @@ Training cycle
               <button title="Send question" className="send" disabled={!question.trim()||!selected.length||work}><ArrowUp/></button>
             </div>
           </form>
-          {isBrowserMode()?<AnswerNotice/>:<small className="disclaimer">Folio can make mistakes. Check important information.</small>}
+          <AnswerNotice/>
         </div>
       </section>
       <section className={'panel studio '+(mobile==='Studio'?'visible':'')}>

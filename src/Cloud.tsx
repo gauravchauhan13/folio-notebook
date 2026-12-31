@@ -117,7 +117,7 @@ function Rooms({user,book}:{user:User,book?:Notebook}){
   </div>
 }
 
-function useIdentity(){
+export function useIdentity(){
   const [user,set]=useState<User>()
   useEffect(()=>{
     const listener=client?.auth.onAuthStateChange((event,session)=>{
@@ -179,7 +179,7 @@ function ShareFile({book}:{book:Notebook}){
 }
 
 export function Cloud({book}:{book?:Notebook}){
-  return <><AccountSync book={book}/>{book&&<ShareFile book={book}/>}</>
+  return <><AccountSync book={book}/>{!client&&<AnswerSettings/>}{book&&<ShareFile book={book}/>}</>
 }
 function AccountSync({book}:{book?:Notebook}){
   const user=useIdentity()
@@ -188,7 +188,9 @@ function AccountSync({book}:{book?:Notebook}){
   const [showRooms,openRooms]=useState(false)
   const [enabled,toggle]=useState(false)
   const [methods,setMethods]=useState({email:false,phone:false})
-  const [emailOpen,setEmailOpen]=useState(false)
+  const [expanded,setExpanded]=useState<'email'|'phone'|null>(null)
+  const emailOpen=expanded==='email'
+  const phoneOpen=expanded==='phone'
   const [phone,setPhone]=useState('')
   useEffect(()=>{
     if(!client||user)return
@@ -219,9 +221,9 @@ function AccountSync({book}:{book?:Notebook}){
     <p>{!validURL?'Add your Supabase project URL':'Add your Supabase publishable key'} in .env.local. Run npm.cmd run check:google, then npm.cmd run build and refresh.</p>
     <a href="https://supabase.com/dashboard" target="_blank" rel="noreferrer">Open Supabase</a>
   </details>
-  return <div className="cloud-ui">
+  return <><div className="cloud-ui">
     {status&&<p role="status">{status}</p>}
-    {!user?<>{(['google','github'] as const).map(provider=>{
+    {!user?<><div className="signin-methods">{(['google','github'] as const).map(provider=>{
       const name=provider==='google'?'Google':'GitHub'
       return <button key={provider} disabled={busy} className="secondary" onClick={()=>run(async()=>{
         const {error}=await client.auth.signInWithOAuth({provider,options:{redirectTo:location.origin+'/'}})
@@ -230,8 +232,8 @@ function AccountSync({book}:{book?:Notebook}){
       })}>Sign in with {name}</button>
     })}
     {methods.email&&<>
-      <button type="button" className="secondary" disabled={busy} aria-expanded={emailOpen} aria-controls="email-sign-in" onClick={()=>setEmailOpen(!emailOpen)}>Sign in with email</button>
-      <div hidden={!emailOpen} id="email-sign-in">
+      <button type="button" className="secondary" disabled={busy} aria-expanded={emailOpen} aria-controls="email-sign-in" onClick={()=>setExpanded(emailOpen?null:'email')}>Sign in with email</button>
+      {emailOpen&&<div id="email-sign-in">
       <form className="auth-fields" onSubmit={event=>{
         event.preventDefault()
         const email=String(new FormData(event.currentTarget).get('email')).trim()
@@ -244,10 +246,11 @@ function AccountSync({book}:{book?:Notebook}){
         <input name="email" type="email" autoComplete="email" aria-label="Email address" required placeholder="Email address"/>
         <button disabled={busy} className="secondary">Send sign-in link</button>
       </form>
-      </div>
+      </div>}
     </>}
-    {methods.phone&&<details><summary>Sign in with phone</summary>
-      <form className="auth-fields" onSubmit={event=>{
+    {methods.phone&&<>
+      <button type="button" className="secondary" disabled={busy} aria-expanded={phoneOpen} aria-controls="phone-sign-in" onClick={()=>setExpanded(phoneOpen?null:'phone')}>Sign in with phone</button>
+      {phoneOpen&&<form id="phone-sign-in" className="auth-fields" onSubmit={event=>{
         event.preventDefault()
         const value=String(new FormData(event.currentTarget).get('value')).trim()
         void run(async()=>{
@@ -267,17 +270,19 @@ function AccountSync({book}:{book?:Notebook}){
           <input key="phone" name="value" type="tel" autoComplete="tel" required aria-label="Phone number" placeholder="+1 555 123 4567"/>}
         <button disabled={busy} className="secondary">{phone?'Verify code':'Send SMS code'}</button>
         {phone&&<button type="button" disabled={busy} onClick={()=>setPhone('')}>Change number</button>}
-      </form>
-    </details>}
+      </form>}
+    </>}
+    </div>
     </>:<>
       <div className="account-identity">{user.email?<Mail/>:<Phone/>}<span>{user.email||user.phone}</span></div>
+      <AnswerSettings key={'answers-'+user.id} id={user.id}/>
       <DrivePanel key={user.id} id={user.id} busy={busy} exit={()=>run(async()=>{
         disable();toggle(false)
         const {error}=await client.auth.signOut({scope:'local'})
         if(error)throw error
-        return 'Signed out'
+        return ''
       })}>
-      {isBrowserMode()&&<AnswerSettings key={user.id} id={user.id}/>}
+
       {isBrowserMode()&&<details className="account-option">
         <summary><CloudUpload/>Private backups<ChevronDown/></summary>
         <div className="option-body">
@@ -300,4 +305,6 @@ function AccountSync({book}:{book?:Notebook}){
       </DrivePanel>
     </>}
   </div>
+    {!user&&<AnswerSettings/>}
+  </>
 }
