@@ -47,7 +47,7 @@ The whiteboard was explicitly excluded.
 - [x] Add Google configuration guidance inside Account and a provider check with `npm.cmd run check:google`.
 - [x] Verify desktop and mobile navigation with `npm.cmd run test:nav` and image-only PDF search with `npm.cmd run test:ocr`.
 
-- [x] Google Drive backup, restore, session auto-sync and a sign-out choice for both library formats.
+- [x] Google Drive backup, restore, remembered auto-sync with offline retries and conflict checks and a sign-out choice for both library formats.
 - [x] Email magic links and optional SMS verification based on enabled providers.
 - [x] Configure the three public Vercel variables for production and preview.
 
@@ -56,7 +56,7 @@ The whiteboard was explicitly excluded.
 - [x] Publish the redesigned Account panel and in-app library backup controls to [production](https://folio-notebook-pi.vercel.app/).
 - [x] Verify that Google and GitHub buttons reach their respective provider pages from production.
 - [x] Simulate Drive upload failure, retry and restore in a fresh browser session with `npm.cmd run test:cloud`.
-- [ ] Confirm completed Google and GitHub sign-ins with real accounts.
+- [x] Correct the GitHub OAuth client ID in Supabase. The user checked sign-ins. The automated check reached both login pages.
 - [ ] Verify live Drive backup and recovery, private cloud sync and study-room access with disposable notebooks. See [cloud checks](CLOUD.md).
 - [ ] Verify the hosted site with a fresh browser profile and test export, recovery and data retention.
 

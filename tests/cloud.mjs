@@ -126,7 +126,7 @@ try{
     }))
     await page.route('https://www.googleapis.com/**',async r=>{
       const req=r.request(),path=new URL(req.url()).pathname
-      if(path.endsWith('/about'))return r.fulfill({json:{user:{emailAddress:'drive@example.test'}}})
+      if(path.endsWith('/about'))return r.fulfill({json:{user:{emailAddress:'drive@example.test',permissionId:'test-drive'}}})
       if(path.endsWith('/files/backup'))return r.fulfill({contentType:'application/zip',body:driveZip})
       if(req.method()==='GET')return r.fulfill({json:{files:saved?[saved]:[]}})
       if(req.method()==='PUT'){
@@ -164,6 +164,39 @@ try{
   await third.getByText('Choose Google account').click()
   await third.getByText('Restore from Drive',{exact:true}).click()
   await third.getByText('Open Library A').waitFor()
+  async function reconnect(){
+    await account(third)
+    await third.locator('.account-option summary').first().click()
+    await third.getByText('Connect Google Drive',{exact:true}).click()
+    await third.getByText('Choose Google account').click()
+    await third.getByText('drive@example.test',{exact:true}).waitFor()
+  }
+  await reconnect()
+  const auto=third.getByLabel('Auto-sync to Google Drive')
+  await auto.check()
+  await third.getByText('Saved to Google Drive.',{exact:true}).waitFor()
+  assert.equal(attempts,3)
+  await third.reload()
+  await reconnect()
+  assert(await auto.isChecked())
+  await third.getByTitle('Close account').click()
+  await third.getByText('Calendar',{exact:true}).click()
+  await third.context().setOffline(true)
+  await third.getByLabel('Task title').fill('Auto backup test')
+  await third.getByText('Add task',{exact:true}).click()
+  await third.waitForTimeout(3900)
+  assert.equal(attempts,3)
+  const synced=third.waitForResponse(r=>r.url().endsWith('/upload/session')&&r.request().method()==='PUT')
+  await third.context().setOffline(false)
+  await synced
+  assert.equal(attempts,4)
+  await third.waitForTimeout(350)
+  saved={...saved,modifiedTime:'2030-01-01T00:00:00Z',appProperties:{...saved.appProperties,revision:'other-device'}}
+  await third.evaluate(()=>window.dispatchEvent(new Event('folio-saved')))
+  await third.waitForTimeout(4100)
+  assert.equal(attempts,4)
+  assert.equal(await third.evaluate(()=>localStorage.getItem('folio-drive-auto:browser:user-a')),null)
+  console.log('Drive auto-sync remembered, queued offline, resumed and paused on conflict.')
   await third.close()
   console.log('Simulated Drive upload retry and restore in a fresh browser passed.')
   await second.getByText('Sign in with email').click()

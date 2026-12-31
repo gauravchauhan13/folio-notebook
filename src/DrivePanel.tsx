@@ -15,7 +15,7 @@ export function DrivePanel({id,exit,busy,children}:{children:ReactNode,id:string
   const blocked=busy||state.running
   const file=state.files.find(f=>f.id===selected)||state.files[0]
   function signOut(){
-    disconnect()
+    disconnect(id)
     exit()
   }
   async function backup(logout=false){
@@ -25,11 +25,13 @@ export function DrivePanel({id,exit,busy,children}:{children:ReactNode,id:string
   }
   return <>
     <details className="account-option">
-      <summary><HardDrive/>Google Drive{state.connected&&<small>Connected</small>}<ChevronDown/></summary>
+      <summary><HardDrive/><span>Google Drive</span>{state.connected?<small>{state.auto?(state.running?'Syncing…':state.queued?'Pending':'Auto-sync on'):'Connected'}</small>:state.resume&&<small>Reconnect</small>}<ChevronDown/></summary>
       <div className="option-body drive-tools">
     {state.status&&<p role="status">{state.status}</p>}
     {!clientId?<p>Add the Google web client ID to enable Drive backups.</p>:!state.connected?
       <><p>Back up or restore this {mode()} library. Folio can only access files you open or create with it.</p>
+        {state.resume&&<><p>Reconnect the same Google account to resume auto-sync on this device.</p>
+          <button disabled={blocked} onClick={()=>autoDrive(id,false)}>Turn off auto-sync</button></>}
         {ready?<button disabled={blocked} className="primary" onClick={()=>driveAction(()=>connect(id))}>Choose Google account</button>:
           <button disabled={blocked} className="secondary" onClick={()=>driveAction(async()=>{
             await loadGoogle();prepare(true);return 'Ready to request Drive permission.'
@@ -39,9 +41,10 @@ export function DrivePanel({id,exit,busy,children}:{children:ReactNode,id:string
         <p>{mode()==='desktop'?'Desktop':'Browser'} library · Full ZIP backup in the Folio folder. Anyone you share the ZIP with can read its contents.</p>
         <button disabled={blocked} className="secondary" onClick={()=>backup()}><CloudUpload/>Back up now</button>
         <label><input type="checkbox" checked={!!state.auto} disabled={blocked} onChange={e=>{
-          if(e.target.checked&&!confirm('Back up this entire library and future changes to '+state.email+' while this tab stays connected?'))return
+          if(e.target.checked&&!confirm('Back up this entire library and future changes to '+state.email+' automatically on this device? Folio will remember this choice when you reconnect this Drive account.'))return
           autoDrive(id,e.target.checked)
-        }}/>Auto-sync this session</label>
+        }}/>Auto-sync to Google Drive</label>
+        <p>Saved changes back up while Folio is open and connected. Restore is manual.</p>
         {file&&<>
           <small>Last backup · {new Date(state.files[0].modifiedTime).toLocaleString()}</small>
           <select aria-label="Drive backups" value={file.id} disabled={blocked} onChange={e=>choose(e.target.value)}>
@@ -51,7 +54,7 @@ export function DrivePanel({id,exit,busy,children}:{children:ReactNode,id:string
             if(confirm('Replace all notebooks in this '+mode()+' library with the selected Drive backup? Export local changes first.'))void driveAction(()=>pullDrive(id,file.id))
           }}>Restore from Drive</button>
         </>}
-        <button disabled={blocked} onClick={()=>{disconnect();choose('')}}>Disconnect Drive</button>
+        <button disabled={blocked} onClick={()=>{disconnect(id);choose('')}}>Disconnect Drive</button>
       </>}
       </div>
     </details>

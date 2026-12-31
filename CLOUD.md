@@ -35,7 +35,7 @@ VITE_GOOGLE_CLIENT_ID=your-web-client-id.apps.googleusercontent.com
 
 ## Google Drive
 
-Enable Drive API on the web client's project. In Account, sign in, connect Google Drive and verify the chosen email. Folio requests `drive.file` access and keeps the Drive token in memory. Reconnect after expiration or reload. Auto-sync is optional for the current session. Drive works independently of the Supabase room schema.
+Enable Drive API on the web client's project. In Account, sign in, connect Google Drive and verify the chosen email. Folio requests `drive.file` access and keeps the Drive token in memory. Reconnect after expiration or reload. Enable **Auto-sync to Google Drive** to upload saved changes while Folio is open. The preference is saved per Folio account, library type and Drive account on this device. Offline edits queue until reconnect. Changes to the remote backup pause uploads for review. Disconnecting Drive, restoring a Drive backup or signing out in Account clears the preference. Drive works independently of the Supabase room schema.
 
 Backups include the entire local library and originals in a readable ZIP up to 1 GB. Keep the Folio folder private. Desktop and browser backups are separate. Restore replaces that library, so export recent edits first. Sync and sign out requires a successful backup. Signing out leaves the local library on the device.
 
