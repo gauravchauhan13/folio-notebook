@@ -74,3 +74,4 @@ Run the Python suite, production build and the Chrome suites from the README. Th
 - [x] Keep email sign-in aligned with the other buttons. Show chat-provider shortcuts in Account and notebook chat, including for guests. Validate the saved citations for desktop answers.
 
 - [x] Discover installed Ollama models on request and allow guest local answers without a key.
+- [x] Merge account and settings into a single navigation menu with a profile editor and SVG model shortcuts.

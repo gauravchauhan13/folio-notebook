@@ -1,7 +1,7 @@
 import {SlidingNav} from './SlidingNav'
-import {Cloud} from './Cloud'
+import {Cloud,useIdentity} from './Cloud'
 import {useEffect,useRef,useState} from 'react'
-import {Timer,StickyNote,Bookmark,CalendarRange,X,ChevronRight,CircleUserRound,LibraryBig,Search,Settings,Layers,NotebookPen} from 'lucide-react'
+import {Timer,StickyNote,Bookmark,CalendarRange,X,ChevronRight,CircleUserRound,LibraryBig,Search,Settings,PenLine,Layers,NotebookPen} from 'lucide-react'
 import {api,Book,Notebook,Source} from './data'
 import {ReviewData,schedulePath,weak,queue} from './revisionData'
 import './home.css'
@@ -13,7 +13,7 @@ const House=glyph('house'),BookOpen=glyph('book'),GraduationCap=glyph('exam'),Ca
 const Plus=glyph('add'),LayoutGrid=glyph('grid'),Monitor=glyph('laptop'),FileText=glyph('file')
 const Account=glyph('account'),ArrowUpRight=glyph('arrow')
 export type Destination='study'|'revision'|'exams'|'upload'
-type Props={books:Book[],current?:Notebook,open:(id:string)=>void,create:(next?:Destination)=>void,read:(source:Source)=>void,settings:()=>void}
+type Props={books:Book[],current?:Notebook,open:(id:string)=>void,create:(next?:Destination)=>void,read:(source:Source)=>void}
 const paper=(s:Source)=>/previous|paper|exam|pyq|questions/i.test(s.name)
 const category=(s:Source)=>paper(s)?'Past papers':s.preview==='pdf'?'PDFs':/\.(txt|md)$/i.test(s.name)?'Text':'Slides'
 const icons={All:LayoutGrid,Slides:Monitor,PDFs:FileText,'Past papers':GraduationCap,Text:NotebookPen}
@@ -49,9 +49,10 @@ const destinations=[
   ['planner','Study desk',CalendarRange],
   ['notebooks','My notebooks',LayoutGrid],
 ] as const
-export function StudyNavigation({dialog,active,empty,busy,create,settings}:{
+export function StudyNavigation({dialog,active,empty,busy,create,settings,books,current,read}:Omit<Props,'open'>&{
   dialog?:string,active:string,empty:boolean,busy:boolean,create:Props['create'],settings:()=>void
 }){
+  const [menu,toggle]=useState(false)
   function visit(id:string){
     if(empty&&id!=='library'){
       create(id==='revision'||id==='exams'?id:'study')
@@ -62,41 +63,30 @@ export function StudyNavigation({dialog,active,empty,busy,create,settings}:{
       else document.querySelector('.home-center,.revision,.desk,.exams')?.scrollTo({top:0,behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth'})
     }else location.hash=id
   }
-  return <SlidingNav className="home-rail" active={dialog||active} label="Study navigation">
+  return <><SlidingNav className="home-rail" active={menu?'Account':dialog||active} label="Study navigation">
     <button className="fold-logo" title="Folio" disabled={busy} onClick={()=>visit('library')}><img src="/folio.svg" alt="Folio"/></button>
     <button title="Add notebook" data-dialog-active={dialog==="New notebook"?"":undefined} disabled={busy} onClick={()=>create()}><Plus/></button>
     <div className="space"/>
       {destinations.map(([id,label,Icon])=><button key={id} title={label} aria-label={label} disabled={busy}
         aria-current={active===id?'page':undefined} onClick={()=>visit(id)}><Icon/></button>)}
     <div className="space"/>
-    <button title="Notebook settings" data-dialog-active={dialog==="Notebook settings"||dialog==="Library settings"?"":undefined} disabled={busy} onClick={settings}><Settings/></button>
+    <button title="Account and settings" aria-label="Account" aria-haspopup="dialog" aria-expanded={menu} data-dialog-active={menu||dialog==='Notebook settings'||dialog==='Library settings'?'':undefined} disabled={busy} onClick={()=>toggle(true)}><Account/></button>
   </SlidingNav>
+  {menu&&<AccountMenu books={books} current={current} read={read} create={create} dismiss={()=>toggle(false)} settings={settings}/>}</>
 }
 
-export function Dashboard({books,current,open,create,read,settings}:Props){
-  const [data,set]=useState<ReviewData>()
-  const [error,fail]=useState('')
+export function Dashboard({books,current,open,create,read}:Props){
   const [q,query]=useState('')
   const [semester,filter]=useState('')
   const [subject,setSubject]=useState('')
   const [kind,choose]=useState('All')
-  const [name,update]=useState(localStorage.folioName||'Student')
   const center=useRef<HTMLDivElement>(null)
   const search=useRef<HTMLInputElement>(null)
-  const account=useRef<HTMLDialogElement>(null)
-  const dismiss=()=>account.current?.close()
-  const profile=useRef<HTMLDialogElement>(null)
-  useEffect(()=>{if(current)api<ReviewData>(schedulePath(current.id)).then(set).catch(e=>fail(e.message))},[current?.id])
   const labels=(k:'subject'|'semester')=>[...new Set(books.map(b=>b[k]).filter(Boolean))]
   const filtered=books.filter(b=>(!semester||b.semester===semester)&&(!subject||b.subject===subject)&&
     (b.name+' '+b.subject+' '+b.semester).toLowerCase().includes(q.toLowerCase()))
   const materials=(current?.sources||[]).filter(s=>kind==='All'||category(s)===kind)
-  const due=data?queue(data.cards,data.now).length:0
-  const revision=()=>current?location.hash='revision':create('revision')
-  const exams=()=>current?location.hash='exams':create('exams')
-  const edit=()=>profile.current?.showModal()
-  const avatar=<img src="/student.svg" alt=""/>
-  const scroll=()=>{dismiss();if(!current)return create();search.current?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});search.current?.focus({preventScroll:true})}
+  const scroll=()=>{if(!current)return create();search.current?.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'instant':'smooth',block:'center'});search.current?.focus({preventScroll:true})}
   useEffect(()=>{
     function jump(){
       if(location.hash==='#notebooks'&&current)scroll()
@@ -117,7 +107,6 @@ export function Dashboard({books,current,open,create,read,settings}:Props){
   return <div className="home-frame"><div className="home-shell">
     <div className="home-center" ref={center}>
       <div className="home-title"><h1>Your study space</h1>
-        <button className="account-trigger" aria-haspopup="dialog" onClick={()=>account.current?.showModal()}><Account/>Account</button>
       </div>
       {!current?<div className="first-steps">
         <button className="material tone0" onClick={()=>create()}>
@@ -153,17 +142,50 @@ export function Dashboard({books,current,open,create,read,settings}:Props){
       </button>)}</div>
       {!filtered.length&&<p>No notebooks match those filters.</p>}</>}
     </div>
-    <dialog ref={account} className="account-panel" aria-label="Account" onClick={e=>{if(e.target===account.current)dismiss()}}>
+  </div></div>
+}
+
+function AccountMenu({books,current,create,read,dismiss,settings}:Omit<Props,'open'>&{dismiss:()=>void,settings:()=>void}){
+  const account=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{account.current?.showModal()},[])
+  const user=useIdentity()
+  const storageKey=user?'folioName:'+user.id:'folioName'
+  const [edited,update]=useState({key:'',name:''})
+  const display=user?.user_metadata?.full_name
+  const name=(edited.key===storageKey?edited.name:localStorage.getItem(storageKey))||
+    (typeof display==='string'&&display.trim())||user?.email?.split('@')[0]||'Student'
+  const scroll=()=>{dismiss();location.hash='notebooks'}
+  const [data,set]=useState<ReviewData>()
+  const [error,fail]=useState('')
+  const profile=useRef<HTMLDialogElement>(null)
+  useEffect(()=>{if(current)api<ReviewData>(schedulePath(current.id)).then(set).catch(e=>fail(e.message))},[current?.id])
+  const due=data?queue(data.cards,data.now).length:0
+  const revision=()=>{dismiss();location.hash='revision'}
+  const exams=()=>{dismiss();location.hash='exams'}
+  const edit=()=>{
+    profile.current?.querySelector('form')?.reset()
+    profile.current?.showModal()
+  }
+  return <>
+    <dialog ref={account} className="account-panel" aria-label="Account and settings" onCancel={dismiss} onClick={e=>{if(e.target===account.current)dismiss()}}>
     <aside className="home-side study-week">
-      <div className="home-tools"><button title="Edit profile" onClick={edit}><Settings/></button><button title="Close account" onClick={dismiss}><X/></button></div>
-      <button className="student" onClick={edit}>{avatar}<strong>{name}</strong></button>
+      <section className="account-header">
+        <div className="profile-line">
+          <button className="student" title="Edit profile" aria-label="Edit profile" onClick={edit}>
+            <span className="profile-picture"><img src="/student.svg" alt=""/><i><PenLine/></i></span>
+            <span className="profile-name"><strong>{name}</strong><small>{user?.email||user?.phone||'Local profile'}</small></span>
+          </button>
+          <button title="Close account" aria-label="Close account" onClick={dismiss}><X/></button>
+        </div>
+        <button className="account-settings" title={current?'Notebook settings':'Library settings'} onClick={()=>{dismiss();settings()}}>
+          <Settings/>{current?'Notebook settings':'Library settings'}<ChevronRight/>
+        </button>
+      </section>
       <Cloud book={current}/>
       {!current?<><button className="home-summary" onClick={()=>{dismiss();create()}}><CircleUserRound/>0 notebooks<Plus/></button>
         <div className="activity start-guide"><b>How to begin</b>
           <ol><li>Name your notebook</li><li>Add your study material</li><li>Ask a question or practise</li></ol>
         </div>
-        <h2>Library settings</h2>
-        <button className="material tone3" onClick={()=>{dismiss();settings()}}><span><i><FileText/></i>Storage</span><strong>Library backups</strong><span>View recovery options <ArrowUpRight/></span></button>
       </>:<>
       <button className="home-summary" onClick={scroll}><CircleUserRound/>{books.length} notebook{books.length===1?'':'s'}<ChevronRight/></button>
       <Activity current={current} data={data} read={s=>{dismiss();read(s)}}/>
@@ -181,7 +203,7 @@ export function Dashboard({books,current,open,create,read,settings}:Props){
     </aside></dialog>
     <dialog className="home-profile" ref={profile}><form method="dialog" className="editor" onSubmit={e=>{
       const value=String(new FormData(e.currentTarget).get('name')).trim()||'Student'
-      localStorage.folioName=value;update(value)
+      localStorage.setItem(storageKey,value);update({key:storageKey,name:value})
     }}><label>Display name<input name="name" maxLength={36} defaultValue={name}/></label><button className="primary">Save profile</button><button type="button" onClick={()=>profile.current?.close()}>Cancel</button></form></dialog>
-  </div></div>
+  </>
 }

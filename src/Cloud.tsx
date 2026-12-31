@@ -1,4 +1,4 @@
-import {ChevronDown,CloudUpload,UsersRound,Mail,Phone} from 'lucide-react'
+import {ChevronDown,CloudUpload,UsersRound} from 'lucide-react'
 import {DrivePanel} from './DrivePanel'
 import {disconnect,watchDrive} from './drive'
 import {useEffect,useRef,useState} from 'react'
@@ -274,7 +274,6 @@ function AccountSync({book}:{book?:Notebook}){
     </>}
     </div>
     </>:<>
-      <div className="account-identity">{user.email?<Mail/>:<Phone/>}<span>{user.email||user.phone}</span></div>
       <AnswerSettings key={'answers-'+user.id} id={user.id}/>
       <DrivePanel key={user.id} id={user.id} busy={busy} exit={()=>run(async()=>{
         disable();toggle(false)

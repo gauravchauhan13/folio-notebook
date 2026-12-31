@@ -34,7 +34,8 @@ try {
     await p.locator('article').last().locator('.answer-actions').waitFor()
   }
   await p.goto(url)
-  await title('Notebook settings')
+  await button('Account')
+  await p.locator('.account-settings').click()
   const downloadBackup=p.waitForEvent('download')
   await button('Export library')
   const backup=await downloadBackup

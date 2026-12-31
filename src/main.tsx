@@ -227,13 +227,15 @@ Training cycle
     }}/>)
   }
   function settings(){
-    if(!book){show('Library settings',<div className="settings"><Backup/></div>);return}
-    show('Notebook settings',<div className="settings">
+    show(book?'Notebook settings':'Library settings',<div className="settings">
+      {book&&<>
       <h3>{book?.name} {book?.sample?<small>Example notebook</small>:null}</h3>
       <p>Stored locally on this device. {book?.sample?'This notebook contains original example files and an illustrated sample chat. Create a new notebook for your own material.':''}</p>
       <button className="secondary" disabled={work} onClick={()=>rename()}><PenLine/> Edit notebook details</button>
+      </>}
       <h3><HardDrive/> {isBrowserMode()?'In-browser study tools':'On-device study tools'}</h3>
       <p>{isBrowserMode()?'Keyword & phrase retrieval running directly in your browser. Run Folio locally for MiniLM semantic search and Qwen AI.':'MiniLM semantic search'+(modelInfo.rerank?' · Neural reranking enabled':'')+'. Check important claims against the cited slides.'}</p>
+      <button className="secondary" onClick={()=>show('AI models',<ChatModels/>)}><WandSparkles/>AI models</button>
       <Backup/>
       {!isBrowserMode()&&<><label>Answer model <select aria-label="Answer model" disabled={work} defaultValue={modelInfo.model} onChange={async e=>{
         const name=e.target.value
@@ -241,7 +243,7 @@ Training cycle
         try{await api('/model',{name},'PUT');await load();toast('Using '+name)}catch(e){error(e as Error)}finally{wait('')}
       }}>{modelInfo.models.map(name=><option value={name} key={name}>{name==='qwen.gguf'?'Qwen 2.5 · 1.5B':name}</option>)}</select></label>
       <p>To use a larger local model, put a compatible instruction-tuned GGUF file in the project’s .models folder and refresh Folio.</p></>}
-      <button className="delete-link" disabled={work} onClick={()=>confirmDelete(base,'notebook','All files, chats and notes in this notebook will be permanently deleted.')}><Trash2/> Delete notebook</button>
+      {book&&<button className="delete-link" disabled={work} onClick={()=>confirmDelete(base,'notebook','All files, chats and notes in this notebook will be permanently deleted.')}><Trash2/> Delete notebook</button>}
     </div>)
   }
   function addSources(){
@@ -397,9 +399,9 @@ Training cycle
     show('Search sources',<SearchBox run={q=>api<Part[]>(base+'/study/search',{question:q,sources:selected})} cite={citation}/>)
   }
   const active=!book?'library':desk?'planner':exams?'exams':revising?'revision':notebooks?'notebooks':library?'library':'study'
-  const navigation=<StudyNavigation dialog={modal?.title} active={active} empty={!book} busy={work} create={next=>rename(true,next)} settings={settings}/>
+  const navigation=<StudyNavigation books={books} current={book||undefined} read={s=>view({source:s.id,n:1,field:'text'})} dialog={modal?.title} active={active} empty={!book} busy={work} create={next=>rename(true,next)} settings={settings}/>
   if(loaded&&!book)return <div className="app has-rail"><BackgroundSync/>{navigation}
-    <Dashboard books={[]} open={()=>rename(true)} create={next=>rename(true,next)} read={()=>{}} settings={settings}/>
+    <Dashboard books={[]} open={()=>rename(true)} create={next=>rename(true,next)} read={()=>{}}/>
     {modal&&<Dialog key={modal.title} modal={modal} close={close}/>}
     {notice&&<div role="status" className="toast">{notice}</div>}
   </div>
@@ -426,7 +428,7 @@ Training cycle
       <button className="avatar" title="Your notebooks" onClick={()=>show('Your notebooks',<div className="list">{books.map(b=><button key={b.id} onClick={()=>{close();load(b.id).catch(error)}}><BookOpen/>{b.name}{b.sample?' · Example':''}</button>)}<button onClick={()=>rename(true)}><Plus/>New notebook</button></div>)} disabled={work}><Library/></button>
     </header>}
     {clock.clock.end>0&&desk!=='focus'&&<button className="mini-clock" onClick={()=>location.hash='focus'}>{clock.label} · {clock.display}</button>}
-    {desk?<Desk key={book.id} timer={clock} tab={desk} book={book} books={books} open={result} edit={sticky}/>:exams?<Exams key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} refresh={()=>load(book.id)}/>:revising?<Revision key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} notice={toast}/>:library?<Dashboard key={book.id} books={books} current={book} settings={settings} read={s=>view({source:s.id,n:1,field:'text'})} open={id=>{load(id).then(()=>navigate(false)).catch(error)}} create={()=>rename(true)}/>:<>
+    {desk?<Desk key={book.id} timer={clock} tab={desk} book={book} books={books} open={result} edit={sticky}/>:exams?<Exams key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} refresh={()=>load(book.id)}/>:revising?<Revision key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} notice={toast}/>:library?<Dashboard key={book.id} books={books} current={book} read={s=>view({source:s.id,n:1,field:'text'})} open={id=>{load(id).then(()=>navigate(false)).catch(error)}} create={()=>rename(true)}/>:<>
     <SlidingNav className="workspace-tabs" label="Workspace sections" active={mobile}>{['Sources','Chat','Studio'].map(x=><button key={x} onClick={()=>tab(x)} aria-current={mobile===x?'page':undefined}>{x}</button>)}</SlidingNav>
     <main className={focused?'focused':''}>
       <section className={'panel sources '+(mobile==='Sources'?'visible':'')} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(Array.from(e.dataTransfer.files))}}>

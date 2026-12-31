@@ -19,16 +19,16 @@
 .home-chips button:nth-child(3) svg,.tone1 i svg{fill:#f8d4a7}
 .home-chips button:nth-child(4) svg,.tone2 i svg{fill:#d6d3fa}
 .home-chips button:hover,.home-summary:hover{box-shadow:inset 0 0 0 1px currentColor}
-.home-label,.home-tools,.activity>div:first-child,.home-summary,.material>span,.home-side h2{display:flex;align-items:center;width:100%;justify-content:space-between}
+.home-label,.activity>div:first-child,.home-summary,.material>span,.home-side h2{display:flex;align-items:center;width:100%;justify-content:space-between}
 .home-label{margin:clamp(20px,3vh,35px) 0 13px;gap:10px}
-.home-shell h2{font-weight:510;letter-spacing:-.025em;font-size:15px;flex:none}
+:is(.home-shell,.account-panel) h2{font-weight:510;letter-spacing:-.025em;font-size:15px;flex:none}
 .home-label button{font-size:13px;color:var(--muted);overflow-wrap:anywhere;text-align:right}
 .material-grid{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
 .tone0{--color:var(--pink);--accent:#ef98a6}
 .tone1{--color:var(--peach);--accent:#ffc281}
 .tone2{--color:var(--lilac);--accent:#b8acef}
 .tone3{--color:var(--mint);--accent:#82dabf}
-.home-shell .material{background:var(--color);border:none;color:#17121d;border-radius:20px;min-height:clamp(150px,22vh,290px);width:100%;padding:14px 17px 15px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:9px;text-align:left;overflow-wrap:anywhere;flex:none;box-shadow:none}
+:is(.home-shell,.account-panel) .material{background:var(--color);border:none;color:#17121d;border-radius:20px;min-height:clamp(150px,22vh,290px);width:100%;padding:14px 17px 15px;display:flex;flex-direction:column;align-items:flex-start;justify-content:flex-start;gap:9px;text-align:left;overflow-wrap:anywhere;flex:none;box-shadow:none}
 .material>span{justify-content:flex-start;gap:9px;font-size:12px;font-weight:530}
 .material i{background:#fff;width:34px}
 .material small{margin-left:auto;background:#fff;padding:5px 9px;border-radius:25px;display:flex;gap:5px;align-items:center;font-size:11px;white-space:nowrap}
@@ -39,7 +39,6 @@
 .material:hover>span:last-child svg{transform:translate(2px,-2px)}
 .home-side{padding:clamp(14px,1.5vw,26px);gap:14px}
 .home-side>*{flex:none}
-.home-tools svg{width:22px;height:22px}
 .student{flex-direction:column;margin:-13px 30px 10px;max-width:90%;overflow-wrap:anywhere}
 .student img{width:clamp(50px,4.25vw,76px)}
 .student strong{font-weight:550;font-size:19px;letter-spacing:-.035em}
@@ -64,7 +63,7 @@
 
 .home-rail{gap:11px}
 .home-side{padding:11px}
-.home-shell .material{padding:12px}
+:is(.home-shell,.account-panel) .material{padding:12px}
 .home-chips button{padding-right:12px}
 .home-chips i{width:30px}
 .activity{padding:12px}
@@ -78,7 +77,7 @@
 .home-center h1{font-size:clamp(39px,8.5vw,55px);margin-bottom:22px}
 .home-side{padding:18px}
 .home-side .material{min-height:142px}
-.home-shell .material{border-radius:16px}
+:is(.home-shell,.account-panel) .material{border-radius:16px}
 .home-shell .filters{margin-bottom:12px}
 .home-label button{max-width:50%}
 }
@@ -89,14 +88,14 @@
 .home-center{padding:12px 3px}
 .home-center h1{font-size:11vw}
 .material-grid{gap:7px}
-.home-shell .material{padding:10px;min-height:147px}
+:is(.home-shell,.account-panel) .material{padding:10px;min-height:147px}
 .material strong{font-size:17px}
 .material>span{font-size:10px;gap:5px}
 .material i{width:26px}
 .material small{padding:4px 6px;font-size:10px}
 .material small svg{display:none}
 .home-chips button{font-size:11px;gap:6px}
-.home-shell h2{font-size:14px}
+:is(.home-shell,.account-panel) h2{font-size:14px}
 }
 
 .home-rail button svg{width:clamp(19px,1.85vw,27px);height:clamp(19px,1.85vw,27px)}
@@ -113,16 +112,13 @@
 
 .home-center{padding-right:clamp(14px,2.5vw,38px)}
 .home-title{display:flex;align-items:flex-start;justify-content:space-between;gap:20px}
-.account-trigger{flex:none;background:var(--rail);padding:11px 16px;border-radius:40px;font-weight:570}
-.account-trigger:hover{background:var(--ink);color:white}
-.account-panel{width:min(355px,94vw);margin:auto 5vw auto auto;border-radius:24px;background:var(--rail);overflow:hidden}
+.account-panel{width:min(395px,94vw);margin:auto auto 3vh max(14px,7vw);border-radius:24px;background:var(--rail);overflow:hidden}
 .account-panel .home-side{max-height:90dvh;overflow-y:auto}
 .account-panel .home-side .material{min-height:145px}
 @media(max-width:800px){
  .home-center{padding-right:5px}
  .account-panel{margin:auto}
  .home-center h1{font-size:clamp(36px,7.8vw,54px);max-width:9ch}
- .account-trigger{font-size:12px;padding:10px;gap:5px}
  .home-title{gap:6px}
 }
 

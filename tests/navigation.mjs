@@ -9,6 +9,15 @@ try{
   p.setDefaultTimeout(6000)
   await p.goto('http://127.0.0.1:4291')
   const rail=p.locator('.home-rail')
+  await p.getByRole('button',{name:'Account',exact:true}).click()
+  await p.getByTitle('Edit profile').click()
+  await p.getByLabel('Display name').fill('Alex')
+  await p.getByRole('button',{name:'Save profile'}).click()
+  await p.locator('.student strong').getByText('Alex').waitFor()
+  await p.getByTitle('Library settings').click()
+  await p.locator('.settings').getByText('AI models').click()
+  await p.locator('dialog[open] .model-shortcuts').waitFor()
+  await p.keyboard.press('Escape')
   await rail.getByTitle('Add notebook').click()
   await p.getByPlaceholder('Notebook name').fill('Navigation')
   await p.getByText('Create notebook',{exact:true}).click()
@@ -22,7 +31,7 @@ try{
   }
   for(const width of [1280,375]){
     await p.setViewportSize({width,height:760})
-    for(const title of ['Folio','Add notebook','Notebook settings']){
+    for(const title of ['Folio','Add notebook','Account and settings']){
       const option=rail.getByTitle(title,{exact:true})
       if(title==='Folio'&&width<480)continue
       await option.hover()
