@@ -64,11 +64,38 @@
 .discussion p{padding:10px;background:var(--tint);margin-bottom:6px;border-radius:10px}
 
 .drive-tools,.exit-choices{display:grid;gap:10px;min-width:0}
-.drive-tools{border-block:1px solid var(--line);padding:14px 0}
-.drive-tools h3{display:flex;align-items:center;gap:7px}
 .drive-tools select{width:100%;min-width:0;font-size:12px}
 .drive-tools button{font-size:13px;min-height:32px}
 .drive-tools [role=status]{background:var(--mint);padding:9px;color:var(--ink);border-radius:10px}
 .exit-choices{background:var(--rail);padding:12px;border-radius:12px}
 
 .cloud-ui .auth-fields{display:grid;gap:8px;margin-top:10px}
+
+.account-panel .cloud-ui{grid-template-columns:minmax(0,1fr)}
+.account-identity,.account-option summary{display:flex;align-items:center;gap:10px;font-weight:570}
+.account-identity{padding:4px 2px 8px}
+.account-identity svg,.account-option summary svg{flex:none;width:17px;height:17px}
+.account-option{border-top:1px solid var(--line);margin-top:-5px}
+.account-option summary{list-style:none;padding:11px 0 6px}
+.account-option summary::-webkit-details-marker{display:none}
+.account-option summary svg:first-child{box-sizing:content-box;padding:8px;border-radius:12px;background:var(--mint)}
+.account-option:nth-of-type(2) summary svg:first-child{background:var(--lilac)}
+.account-option:nth-of-type(3) summary svg:first-child{background:var(--peach)}
+.account-option summary svg:last-child{margin-left:auto}
+.account-option[open] summary svg:last-child{transform:rotate(180deg)}
+.account-option small{font-size:11px;color:var(--muted)}
+.option-body{display:grid;grid-template-columns:minmax(0,1fr);gap:10px;padding:6px 0 10px}
+.account-panel .account-logout{background:var(--rail);border-radius:22px;padding:11px;font-weight:550}
+details.cloud-ui:not([open]){display:block}
+.account-panel .student{margin-top:0;margin-bottom:0}
+.account-panel .cloud-ui>summary{display:flex;align-items:center;gap:8px}
+.account-panel .cloud-ui>summary::after{content:"+";margin-left:auto;font-size:18px}
+.account-panel .cloud-ui[open]>summary::after{content:"−"}
+
+.library-backup{width:100%;display:grid;gap:10px}
+.library-backup .backup-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:8px;margin:4px 0}
+.library-backup .backup-actions button{background:var(--mint);border-radius:15px;min-height:54px;gap:9px;font-size:14px;font-weight:570;padding:10px}
+.library-backup .backup-actions button:last-child{background:var(--lilac)}
+.library-backup .backup-actions button:hover{filter:brightness(.96)}
+.library-backup input[hidden]{display:none}
+.library-backup [role=alert]{background:var(--pink);padding:10px;border-radius:12px;color:var(--ink)}

@@ -159,7 +159,7 @@ export function Dashboard({books,current,open,create,read,settings}:Props){
     </div>
     <dialog ref={account} className="account-panel" aria-label="Account" onClick={e=>{if(e.target===account.current)dismiss()}}>
     <aside className="home-side study-week">
-      <div className="home-tools"><button title="Account settings" onClick={()=>{dismiss();settings()}}><Settings/></button><button title="Close account" onClick={dismiss}><X/></button></div>
+      <div className="home-tools"><button title="Edit profile" onClick={edit}><Settings/></button><button title="Close account" onClick={dismiss}><X/></button></div>
       <button className="student" onClick={edit}>{avatar}<strong>{name}</strong></button>
       <Cloud book={current}/>
       {!current?<><button className="home-summary" onClick={()=>{dismiss();create()}}><CircleUserRound/>0 notebooks<Plus/></button>

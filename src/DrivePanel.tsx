@@ -1,8 +1,8 @@
-import {useEffect,useReducer,useState} from 'react'
-import {CloudUpload,HardDrive,LogOut} from 'lucide-react'
+import {ReactNode,useEffect,useReducer,useState} from 'react'
+import {ChevronDown,CloudUpload,HardDrive,LogOut} from 'lucide-react'
 import {autoDrive,clientId,connect,disconnect,driveAction,info,loadGoogle,mode,pullDrive,pushDrive} from './drive'
 
-export function DrivePanel({id,exit,busy}:{id:string,exit:()=>void,busy:boolean}){
+export function DrivePanel({id,exit,busy,children}:{children:ReactNode,id:string,exit:()=>void,busy:boolean}){
   const [leaving,ask]=useState(false)
   const [ready,prepare]=useState(false)
   const [selected,choose]=useState('')
@@ -23,11 +23,13 @@ export function DrivePanel({id,exit,busy}:{id:string,exit:()=>void,busy:boolean}
     const saved=await driveAction(()=>pushDrive(id))
     if(saved&&logout)signOut()
   }
-  return <div className="drive-tools">
-    <h3><HardDrive/>Google Drive</h3>
+  return <>
+    <details className="account-option">
+      <summary><HardDrive/>Google Drive{state.connected&&<small>Connected</small>}<ChevronDown/></summary>
+      <div className="option-body drive-tools">
     {state.status&&<p role="status">{state.status}</p>}
     {!clientId?<p>Add the Google web client ID to enable Drive backups.</p>:!state.connected?
-      <><p>Choose a Drive account to back up or restore this {mode()} library. Only files created or opened with Folio are accessible.</p>
+      <><p>Back up or restore this {mode()} library. Folio can only access files you open or create with it.</p>
         {ready?<button disabled={blocked} className="primary" onClick={()=>driveAction(()=>connect(id))}>Choose Google account</button>:
           <button disabled={blocked} className="secondary" onClick={()=>driveAction(async()=>{
             await loadGoogle();prepare(true);return 'Ready to request Drive permission.'
@@ -51,12 +53,15 @@ export function DrivePanel({id,exit,busy}:{id:string,exit:()=>void,busy:boolean}
         </>}
         <button disabled={blocked} onClick={()=>{disconnect();choose('')}}>Disconnect Drive</button>
       </>}
+      </div>
+    </details>
+    {children}
     {leaving?<div className="exit-choices">
       <strong>Before you sign out</strong>
-      <p>{state.connected?'Save the latest copy to Drive before signing out?':'Connect Drive above to save your work before signing out.'} Local files stay on this device.</p>
+      <p>{state.connected?'Save the latest copy to Drive before signing out?':clientId?'Connect Drive above to back up first.':''} Local files stay on this device.</p>
       {state.connected&&<button className="primary" disabled={blocked} onClick={()=>backup(true)}>Sync to Drive & sign out</button>}
       <button className="secondary" disabled={blocked} onClick={signOut}>Sign out without syncing</button>
       <button disabled={blocked} onClick={()=>ask(false)}>Cancel</button>
-    </div>:<button disabled={blocked} onClick={()=>clientId?ask(true):signOut()}><LogOut/>Sign out</button>}
-  </div>
+    </div>:<button className="account-logout" disabled={blocked} onClick={()=>ask(true)}><LogOut/>Sign out</button>}
+  </>
 }

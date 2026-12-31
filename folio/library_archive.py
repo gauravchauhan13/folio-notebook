@@ -55,7 +55,7 @@ def export(c, root: Path, path: Path):
                     archive.write(asset, folder.name + "/" + asset.name)
         archive.writestr("desktop.json", json.dumps({"version": 1, "tables": data}))
     if path.stat().st_size > MAX_SIZE:
-        raise HTTPException(413, "This library exceeds the 1 GB Drive backup limit.")
+        raise HTTPException(413, "This library exceeds the 1 GB backup limit.")
     return version
 
 

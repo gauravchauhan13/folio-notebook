@@ -9,6 +9,7 @@ const app=await createServer({server:{port:4266,strictPort:true,host:'127.0.0.1'
 await app.listen()
 const browser=await chromium.launch({channel:process.env.FOLIO_BROWSER||'chrome'})
 try{
+  let unavailable=false
   const blobs=new Map()
   const rooms=[],posts=[]
   const user={id:'user-a',email:'student@example.test'}
@@ -35,6 +36,7 @@ try{
         }
       }
       if(path.endsWith('/folio_rooms')){
+        if(unavailable)return r.fulfill({status:404,json:{code:'PGRST205',message:'missing public.folio_rooms in schema cache'}})
         if(req.method()==='GET')return send(rooms)
         const room={...req.postDataJSON(),id:'room-one',owner:user.id}
         rooms.push(room);return send(room)
@@ -68,9 +70,11 @@ try{
   await first.getByText('Create notebook',{exact:true}).click()
   await first.getByTitle('Library',{exact:true}).click()
   await account(first)
+  await first.getByText('Private backups',{exact:true}).click()
   await first.getByText('Upload this library').click()
   await first.getByText('Backup saved').waitFor()
   assert.equal(blobs.size,1)
+  await first.getByText('Study rooms',{exact:true}).click()
   await first.getByText('Preview sharing Library A').click()
   await first.getByText('Create shared room').click()
   await first.getByLabel('Message',{exact:true}).fill('Let us review the last chapter')
@@ -79,6 +83,7 @@ try{
   assert.equal(posts.length,1)
   const second=await device()
   await account(second)
+  await second.getByText('Private backups',{exact:true}).click()
   await second.getByText('Restore latest copy').click()
   await second.getByText('Open Library A').waitFor()
   await first.getByLabel('Sync changes automatically').check()
@@ -93,6 +98,19 @@ try{
   await first.waitForTimeout(3000)
   assert.equal(blobs.size,2)
   await account(second)
+  await second.setViewportSize({width:375,height:740})
+  unavailable=true
+  await second.getByText('Study rooms',{exact:true}).click()
+  await second.getByText(/haven’t been set up/).waitFor()
+  assert.equal(await second.getByLabel('Invitation code').count(),0)
+  assert.equal(await second.getByText(/schema cache/).count(),0)
+  const panel=second.locator('.account-panel')
+  assert(await panel.evaluate(el=>el.scrollWidth<=el.clientWidth))
+  await panel.locator('.home-side').evaluate(el=>el.scrollTop=0)
+  await panel.screenshot({path:'.test-account.png'})
+  await second.getByText('Study rooms',{exact:true}).click()
+  unavailable=false
+  await second.getByText('Private backups',{exact:true}).click()
   await second.getByText('Check cloud status').click()
   await second.getByText(/Cloud update available/).waitFor()
   await second.getByLabel('Sync changes automatically').check()
@@ -121,6 +139,7 @@ try{
     }
     return r.fulfill({json:{id:'folder'}})
   })
+  if(!await second.getByText('Connect Google Drive',{exact:true}).isVisible())await second.getByText('Google Drive',{exact:true}).click()
   await second.getByText('Connect Google Drive',{exact:true}).click()
   await second.getByText('Choose Google account').click()
   await second.getByText('drive@example.test',{exact:true}).waitFor()

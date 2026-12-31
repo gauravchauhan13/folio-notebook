@@ -1,3 +1,4 @@
+import {ChevronDown,CloudUpload,UsersRound,Mail,Phone} from 'lucide-react'
 import {DrivePanel} from './DrivePanel'
 import {disconnect,watchDrive} from './drive'
 import {useEffect,useRef,useState} from 'react'
@@ -15,6 +16,16 @@ type Post={id:number,author:string,message:string}
 const message=(e:unknown)=>e instanceof Error?e.message:String((e as {message?:string})?.message||'Cloud request failed.')
 
 function Rooms({user,book}:{user:User,book?:Notebook}){
+  const [loaded,ready]=useState(false)
+  const [unavailable,missing]=useState(false)
+  function roomError(e:unknown){
+    const code=(e as {code?:string})?.code
+    if(['PGRST205','PGRST202','42P01'].includes(code||'')){
+      missing(true)
+      return
+    }
+    fail(code==='22P02'?'Check your invitation code.':'Could not complete the room request. Please try again.')
+  }
   const [rooms,list]=useState<Room[]>([])
   const [room,select]=useState<Room>()
   const [posts,read]=useState<Post[]>([])
@@ -28,18 +39,18 @@ function Rooms({user,book}:{user:User,book?:Notebook}){
   async function refresh(id?:string){
     const {data,error}=await db.from('folio_rooms').select('title,owner,id,content').order('created_at',{ascending:false})
     if(error)throw error
-    list(data);select(data.find(r=>r.id===id))
+    ready(true);list(data);select(data.find(r=>r.id===id))
   }
   async function run(action:()=>Promise<void>){
     wait(true);fail('')
-    try{await action()}catch(e){fail(message(e))}
+    try{await action()}catch(e){roomError(e)}
     finally{wait(false)}
   }
   useEffect(()=>{void run(()=>refresh())},[user.id])
   useEffect(()=>{
     let live=true
     read([])
-    if(!room)return
+    if(!room||unavailable)return
     async function poll(){
       const result=await db.from('folio_posts').select('id,author,message').eq('room',room!.id).order('id',{ascending:false}).limit(80)
       if(live){
@@ -47,10 +58,10 @@ function Rooms({user,book}:{user:User,book?:Notebook}){
         else read(result.data.reverse())
       }
     }
-    poll().catch(e=>fail(message(e)))
-    const timer=setInterval(()=>poll().catch(e=>fail(message(e))),5000)
+    poll().catch(roomError)
+    const timer=setInterval(()=>poll().catch(roomError),5000)
     return ()=>{live=false;clearInterval(timer)}
-  },[room?.id])
+  },[room?.id,unavailable])
   async function prepare(){
     if(!book)return
     const lines=book.entries.filter(e=>e.kind!=='chat').map(e=>e.title+'\n'+plain(e,book.sources))
@@ -60,10 +71,13 @@ function Rooms({user,book}:{user:User,book?:Notebook}){
     }
     preview(lines.join('\n\n')||book.name)
   }
+  if(unavailable)return <p role="status">Study rooms haven’t been set up yet. Your notebooks are still available on this device.</p>
+  if(!loaded)return error?<div className="room"><p role="alert">Couldn’t load study rooms.</p>
+    <button className="secondary" disabled={busy} onClick={()=>run(()=>refresh())}>Try again</button>
+  </div>:<p role="status">Loading rooms…</p>
   return <div className="room">
-    <h3>Study rooms</h3>
     {error&&<p role="alert">{error}</p>}
-    {!room?<><p>Share a read-only notebook snapshot and discuss it with signed-in participants. Anyone with the invitation code can join.</p>
+    {!room?<><p>Anyone with a code can join and read the shared snapshot.</p>
       {rooms.map(r=><button className="secondary" key={r.id} onClick={()=>select(r)}>{r.title}</button>)}
       <input aria-label="Invitation code" placeholder="Invitation code" value={code} onChange={e=>invite(e.target.value.trim())}/>
       <button className="secondary" disabled={!code||busy} onClick={()=>run(async()=>{
@@ -166,12 +180,13 @@ function ShareFile({book}:{book:Notebook}){
 }
 
 export function Cloud({book}:{book?:Notebook}){
-  return <>{book&&<ShareFile book={book}/>}<AccountSync book={book}/></>
+  return <><AccountSync book={book}/>{book&&<ShareFile book={book}/>}</>
 }
 function AccountSync({book}:{book?:Notebook}){
   const user=useIdentity()
   const [status,report]=useState('')
   const [busy,wait]=useState(false)
+  const [showRooms,openRooms]=useState(false)
   const [enabled,toggle]=useState(false)
   const [methods,setMethods]=useState({email:false,phone:false})
   const [phone,setPhone]=useState('')
@@ -252,16 +267,16 @@ function AccountSync({book}:{book?:Notebook}){
       </form>
     </details>}
     </>:<>
-      <strong>{user.email||user.phone}</strong>
-      <p>This device keeps its local notebooks after you sign out.</p>
+      <div className="account-identity">{user.email?<Mail/>:<Phone/>}<span>{user.email||user.phone}</span></div>
       <DrivePanel key={user.id} id={user.id} busy={busy} exit={()=>run(async()=>{
         disable();toggle(false)
         const {error}=await client.auth.signOut({scope:'local'})
         if(error)throw error
         return 'Signed out'
-      })}/>
-      {isBrowserMode()?<>
-        <h3>Private backups</h3>
+      })}>
+      {isBrowserMode()&&<details className="account-option">
+        <summary><CloudUpload/>Private backups<ChevronDown/></summary>
+        <div className="option-body">
         <button className="secondary" disabled={busy} onClick={()=>run(()=>syncLibrary(client,user.id,'push'))}>Upload this library</button>
         <button className="secondary" disabled={busy} onClick={()=>run(()=>syncLibrary(client,user.id,'pull'))}>Restore latest copy</button>
         <button disabled={busy} onClick={()=>run(()=>syncLibrary(client,user.id,'check'))}>Check cloud status</button>
@@ -272,8 +287,13 @@ function AccountSync({book}:{book?:Notebook}){
           if(on)window.dispatchEvent(new Event('folio-saved'))
         }}/>Sync changes automatically</label>
         <p>Use Restore to apply another device’s updates. Conflicts pause uploads.</p>
-      </>:<p>Supabase library sync is browser-only. Google Drive supports this desktop library.</p>}
-      <Rooms key={user.id} user={user} book={book}/>
+        </div>
+      </details>}
+      <details className="account-option" onToggle={e=>openRooms(e.currentTarget.open)}>
+        <summary><UsersRound/>Study rooms<ChevronDown/></summary>
+        {showRooms&&<div className="option-body"><Rooms key={user.id} user={user} book={book}/></div>}
+      </details>
+      </DrivePanel>
     </>}
   </div>
 }

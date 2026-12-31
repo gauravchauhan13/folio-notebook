@@ -34,6 +34,19 @@ try {
     await p.locator('article').last().locator('.answer-actions').waitFor()
   }
   await p.goto(url)
+  await title('Notebook settings')
+  const downloadBackup=p.waitForEvent('download')
+  await button('Export library')
+  const backup=await downloadBackup
+  assert.match(backup.suggestedFilename(),/^Folio-desktop-.*[.]zip$/)
+  const chooseBackup=p.locator('.settings input[type=file]')
+  p.once('dialog',d=>d.accept())
+  await chooseBackup.setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:Buffer.from('invalid')})
+  await p.locator('.library-backup [role=alert]').waitFor()
+  const restored=p.waitForEvent('load')
+  p.once('dialog',d=>d.accept())
+  await chooseBackup.setInputFiles(await backup.path())
+  await restored
   await title('Exam practice')
   await p.locator('.exam-setup .primary:enabled').waitFor()
   await p.locator('.exam-setup .primary').click()

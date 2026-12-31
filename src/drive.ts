@@ -1,5 +1,5 @@
 import {isBrowserMode} from './data'
-import {backupLibrary,libraryRevision,restoreLibrary} from './localEngine'
+import {revision,snapshot,restoreSnapshot} from './archive'
 
 const scope='https://www.googleapis.com/auth/drive.file'
 const api='https://www.googleapis.com/drive/v3'
@@ -115,18 +115,6 @@ export async function connect(id:string){
     return s.files.length?'Backup found. You can restore it below.':'Connected. No backups found yet.'
   }catch(e){disconnect();throw e}
 }
-async function revision(){
-  if(isBrowserMode())return libraryRevision()
-  const res=await fetch('/api/archive/revision')
-  if(!res.ok)throw Error('Could not check the local library.')
-  return (await res.json()).revision as string
-}
-async function snapshot(){
-  if(isBrowserMode())return backupLibrary()
-  const response=await fetch('/api/archive')
-  if(!response.ok)throw Error('Could not prepare the local library backup. Check files and disk space.')
-  return response.blob()
-}
 function connected(id:string){
   if(!session||session.id!==id)throw Error('Connect Google Drive first.')
   check(session)
@@ -181,13 +169,7 @@ export async function pullDrive(id:string,fileId:string){
   if(blob.size!==Number(file.size))throw Error('Incomplete backup download.')
   check(s)
   s.auto=false
-  if(isBrowserMode())await restoreLibrary(new File([blob],'Folio.zip'),version)
-  else{
-    const form=new FormData()
-    form.append('file',blob,'Folio.zip')
-    const result=await fetch('/api/archive?expected='+encodeURIComponent(version),{method:'POST',body:form})
-    if(!result.ok)throw Error((await result.json()).detail||'Restore failed.')
-  }
+  await restoreSnapshot(new File([blob],'Folio.zip'),version)
   location.reload()
   return 'Restored.'
 }
