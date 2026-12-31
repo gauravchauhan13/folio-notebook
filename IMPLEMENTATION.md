@@ -63,3 +63,10 @@ The whiteboard was explicitly excluded.
 ## Verification
 
 Run the Python suite, production build and the Chrome suites from the README. The browser suites use temporary data. The populated previews are test fixtures. Home-preview.png shows the actual first launch.
+
+## Answer settings and onboarding
+
+- [x] Start with a single notebook tile and provide an email sign-in button alongside Google and GitHub.
+- [x] Save a choice of local Ollama, personal Gemini, Claude or OpenAI key, chat handoff or excerpts per signed-in account in this browser.
+- [x] Simulate model responses, source numbering, provider switching and chat handoff destinations.
+- [ ] Validate with a real paid API or an installed local Ollama model.

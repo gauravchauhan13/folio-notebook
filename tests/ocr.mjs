@@ -29,7 +29,7 @@ try{
     p.on('pageerror',e=>console.error(e))
     p.on('console',m=>{if(['warning','error'].includes(m.type()))console.log(m.text().slice(0,250))})
     await p.goto('http://127.0.0.1:'+port)
-    await p.getByRole('button',{name:'New notebook',exact:true}).click()
+    await p.getByRole('button',{name:'Start a new notebook',exact:true}).click()
     await p.getByPlaceholder('Notebook name').fill('Scans')
     await p.getByText('Create notebook',{exact:true}).click()
     await p.locator('.welcome').waitFor()

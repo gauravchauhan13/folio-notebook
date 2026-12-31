@@ -2,15 +2,14 @@ import {ChevronDown,CloudUpload,UsersRound,Mail,Phone} from 'lucide-react'
 import {DrivePanel} from './DrivePanel'
 import {disconnect,watchDrive} from './drive'
 import {useEffect,useRef,useState} from 'react'
-import {createClient,User} from '@supabase/supabase-js'
+import {AnswerSettings} from './AnswerSettings'
+import {client as auth,url,key,validURL} from './authClient'
+import {User} from '@supabase/supabase-js'
 import {api,isBrowserMode,Notebook,plain} from './data'
 import {disable,remember,state,syncLibrary} from './sync'
 import {Reading} from './exam'
 
-const url=import.meta.env.VITE_SUPABASE_URL?.trim()
-const key=import.meta.env.VITE_SUPABASE_PUBLISHABLE_KEY?.trim()
-const validURL=url&&URL.canParse(url)&&new URL(url).protocol==='https:'
-const client=validURL&&key?createClient(url,key,{auth:{flowType:'pkce'}}):null
+const client=auth
 type Room={id:string,title:string,owner:string,content:string}
 type Post={id:number,author:string,message:string}
 const message=(e:unknown)=>e instanceof Error?e.message:String((e as {message?:string})?.message||'Cloud request failed.')
@@ -189,6 +188,7 @@ function AccountSync({book}:{book?:Notebook}){
   const [showRooms,openRooms]=useState(false)
   const [enabled,toggle]=useState(false)
   const [methods,setMethods]=useState({email:false,phone:false})
+  const [emailOpen,setEmailOpen]=useState(false)
   const [phone,setPhone]=useState('')
   useEffect(()=>{
     if(!client||user)return
@@ -229,7 +229,9 @@ function AccountSync({book}:{book?:Notebook}){
         return 'Opening '+name+'…'
       })}>Sign in with {name}</button>
     })}
-    {methods.email&&<details><summary>Sign in with email</summary>
+    {methods.email&&<>
+      <button type="button" className="secondary" disabled={busy} aria-expanded={emailOpen} aria-controls="email-sign-in" onClick={()=>setEmailOpen(!emailOpen)}>Sign in with email</button>
+      <div hidden={!emailOpen} id="email-sign-in">
       <form className="auth-fields" onSubmit={event=>{
         event.preventDefault()
         const email=String(new FormData(event.currentTarget).get('email')).trim()
@@ -242,7 +244,8 @@ function AccountSync({book}:{book?:Notebook}){
         <input name="email" type="email" autoComplete="email" aria-label="Email address" required placeholder="Email address"/>
         <button disabled={busy} className="secondary">Send sign-in link</button>
       </form>
-    </details>}
+      </div>
+    </>}
     {methods.phone&&<details><summary>Sign in with phone</summary>
       <form className="auth-fields" onSubmit={event=>{
         event.preventDefault()
@@ -274,6 +277,7 @@ function AccountSync({book}:{book?:Notebook}){
         if(error)throw error
         return 'Signed out'
       })}>
+      {isBrowserMode()&&<AnswerSettings key={user.id} id={user.id}/>}
       {isBrowserMode()&&<details className="account-option">
         <summary><CloudUpload/>Private backups<ChevronDown/></summary>
         <div className="option-body">

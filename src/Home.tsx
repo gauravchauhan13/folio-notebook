@@ -11,7 +11,7 @@ function glyph(id:string){
 }
 const House=glyph('house'),BookOpen=glyph('book'),GraduationCap=glyph('exam'),CalendarDays=glyph('calendar')
 const Plus=glyph('add'),LayoutGrid=glyph('grid'),Monitor=glyph('laptop'),FileText=glyph('file')
-const Account=glyph('account'),ArrowUpRight=glyph('arrow'),Upload=glyph('upload')
+const Account=glyph('account'),ArrowUpRight=glyph('arrow')
 export type Destination='study'|'revision'|'exams'|'upload'
 type Props={books:Book[],current?:Notebook,open:(id:string)=>void,create:(next?:Destination)=>void,read:(source:Source)=>void,settings:()=>void}
 const paper=(s:Source)=>/previous|paper|exam|pyq|questions/i.test(s.name)
@@ -120,14 +120,10 @@ export function Dashboard({books,current,open,create,read,settings}:Props){
         <button className="account-trigger" aria-haspopup="dialog" onClick={()=>account.current?.showModal()}><Account/>Account</button>
       </div>
       {!current?<div className="first-steps">
-        <p>Create your first notebook to keep sources, notes and practice together.</p>
-        <div className="home-label"><h2>Get started</h2></div>
-        <div className="material-grid">
-          <button className="material tone0" aria-label="New notebook" onClick={()=>create()}><span><i><BookOpen/></i>Notebook</span><strong>New notebook</strong><span>Start from scratch <ArrowUpRight/></span></button>
-          <button className="material tone1" onClick={()=>create('upload')}><span><i><Upload/></i>Study materials</span><strong>Import files</strong><span>PDFs and slides <ArrowUpRight/></span></button>
-          <button className="material tone2" onClick={revision}><span><i><CalendarDays/></i>Revision</span><strong>Plan your revision</strong><span>Set a daily goal <ArrowUpRight/></span></button>
-          <button className="material tone3" onClick={exams}><span><i><GraduationCap/></i>Exams</span><strong>Prepare for an exam</strong><span>Start a practice notebook <ArrowUpRight/></span></button>
-        </div>
+        <button className="material tone0" onClick={()=>create()}>
+          <i><Plus/></i>
+          <span><strong>Start a new notebook</strong><ArrowUpRight/></span>
+        </button>
       </div>:<>
 
       <div className="desk-links">

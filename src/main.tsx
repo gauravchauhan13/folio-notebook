@@ -1,3 +1,5 @@
+import {currentAccount,isWeb,names,settingsFor,webChats} from './answerModel'
+import {AnswerNotice} from './AnswerSettings'
 import {SlidingNav} from './SlidingNav'
 import {BackgroundSync} from './Cloud'
 import {Desk,deskTab,Hit} from './Desk'
@@ -353,6 +355,18 @@ Training cycle
     }
     wait(action)
     try{
+      if(action==='chat'&&isBrowserMode()){
+        const account=await currentAccount()
+        const provider=account?(await settingsFor(account).catch(()=>null))?.provider:undefined
+        if(provider&&isWeb(provider)){
+          const hits=await api<Part[]>(base+'/study/search',{question:q,sources:selected})
+          const passages=hits.slice(0,6).map((part,i)=>'['+(i+1)+'] '+part.heading+'\n'+part.text.slice(0,1600))
+          const draft=['Answer using the excerpts below and cite their numbers. If the excerpts are insufficient, say so.',q,marks?marks+' marks':'',...passages].filter(Boolean).join('\n\n')
+          ask(q)
+          show('Continue in '+names[provider],<ChatHandoff draft={draft} url={webChats[provider]} name={names[provider]} hasSources={!!hits.length}/>)
+          return
+        }
+      }
       const e=await api<Entry>(base+'/study/'+action,{question:q,sources:selected,marks:action==='chat'?marks:0})
       await load()
       if(action==='chat')scrollEnd()
@@ -478,7 +492,7 @@ Training cycle
               <button title="Send question" className="send" disabled={!question.trim()||!selected.length||work}><ArrowUp/></button>
             </div>
           </form>
-          <small className="disclaimer">Folio can make mistakes. Check important information.</small>
+          {isBrowserMode()?<AnswerNotice/>:<small className="disclaimer">Folio can make mistakes. Check important information.</small>}
         </div>
       </section>
       <section className={'panel studio '+(mobile==='Studio'?'visible':'')}>
@@ -519,3 +533,18 @@ function SearchBox({run,cite}:{run:(q:string)=>Promise<Part[]>,cite:(p:Part)=>Re
 }
 createRoot(document.getElementById('root')!).render(<MotionConfig reducedMotion="user"><App/></MotionConfig>)
 
+
+function ChatHandoff({draft,url,name,hasSources}:{draft:string,url:string,name:string,hasSources:boolean}){
+  const [content,edit]=useState(draft)
+  const [status,report]=useState('')
+  return <div className="editor">
+    <p>{hasSources?'Review the passages and remove anything private.':'No matching passages found. Add any needed context.'} Copy the prompt, open {name} and paste it into a chat.</p>
+    <textarea aria-label="Prompt to share" rows={8} value={content} onChange={e=>{edit(e.target.value);report('')}}/>
+    <button className="secondary" disabled={!content.trim()} onClick={async()=>{
+      try{await navigator.clipboard.writeText(content);report('Prompt copied.')}
+      catch{report('Select the text above and copy it manually.')}
+    }}>Copy prompt</button>
+    {status&&<p role="status">{status}</p>}
+    <a className="primary" target="_blank" rel="noopener noreferrer" href={url}>Open {name} ↗</a>
+  </div>
+}

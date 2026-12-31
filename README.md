@@ -6,7 +6,7 @@ A single-user, on-device study notebook. React and TypeScript provide the interf
 
 Double-click **start.cmd** or run it from PowerShell. Open [Folio](http://127.0.0.1:8765). If an instance is already running, use that link. Keep the terminal open while studying. Stop with Ctrl+C.
 
-Folio opens on **Your study space**. A fresh library has zero notebooks. Choose **New notebook**, name it, and use **Add sources** in the workspace. **Import files** on the empty dashboard also prompts for a notebook name first. Choose the checkboxes that define your question's scope. Click a numbered citation to return to a passage. The viewer downloads the original when available.
+Folio opens on **Your study space**. A fresh library has zero notebooks. Choose **Start a new notebook**, name it, and use **Add sources** in the workspace. Choose the checkboxes that define your question's scope. Click a numbered citation to return to a passage. The viewer downloads the original when available.
 
 Deleting the last notebook leaves the library empty. Older unmodified Deep Learning examples are hidden on the dashboard. Personal notebooks remain available. Screenshots and automated tests use temporary data.
 
@@ -15,6 +15,20 @@ Open **Account** on the dashboard to see your local profile and activity. Click 
 ## V10 offline and cloud features
 
 After the first online load of a production static build, the browser can install Folio and reopen its cached interface offline. Use your browser’s install or Add to Home Screen command. The local Python version requires the running API. **Account → Share** downloads a Markdown copy without a cloud account. See [cloud configuration](CLOUD.md) for Google sign-in, backup sync and shared notebook rooms.
+
+## Answer settings on Vercel
+
+After signing in, open **Account → Answer settings**. Pick one option and save it. Folio keeps the preference per account on this browser. New users start with source excerpts.
+
+- **Use my chat account** prepares a prompt from the question and selected material. Review and copy the prompt, then open ChatGPT, Claude or Gemini and paste it into your own chat. No Gmail permissions, subscription detection or automatic transfer are involved.
+- **Answer in Folio** uses an individual provider key. Gemini requests go to Google directly. OpenAI and Claude requests use the authenticated Vercel function in `api/answer.js`. It forwards the supplied key and prompt to the chosen provider. API access and charges depend on the provider account. An ordinary chat subscription alone does not configure the API.
+- **Local LLM** calls Ollama on this computer at `http://127.0.0.1:11434`. Install the named model locally, allow only the Folio origin in `OLLAMA_ORIGINS`, restart Ollama and grant local network permission if asked. Keep Ollama bound to loopback. Browser network restrictions can prevent this connection.
+
+Asking with an API sends the question and up to six matching passages. Folio maps each valid returned source number back to its page. Check those references. An unavailable model falls back to excerpts. This applies to notebook chat and exam-style answers. The desktop Python app retains its existing local model selection.
+
+Saved keys use AES-GCM in a separate IndexedDB database. The non-exportable browser key is stored on the same device. This protects against accidental inclusion in a ZIP, not against malicious scripts on the same origin or someone with access to your browser profile. Use a private browser profile. Signing out leaves settings for the next sign-in. **Remove saved key**, changing providers or clearing site data removes the saved credential. Only one provider key is retained per account. Provider access can be revoked at the provider. Never place a personal key in a Vite variable.
+
+Run `node tests/answers.mjs` to check the provider choices, mock requests, relay and handoffs without using paid API calls.
 
 ## V8 study desk
 

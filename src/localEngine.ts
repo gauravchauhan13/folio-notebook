@@ -1,3 +1,4 @@
+import {currentAccount,generate,names,settingsFor,isWeb} from './answerModel'
 import {openDB} from 'idb'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import type {Book, Entry, Notebook, Page, Part, Ref, Source} from './data'
@@ -338,11 +339,40 @@ function err(detail: string): never {
   throw new Error(detail)
 }
 
+type ModelAnswer={revision:string,id:string,mode:string,parts?:Part[]}
+async function modelAnswer(bid:string,body:unknown):Promise<ModelAnswer|undefined>{
+  const id=await currentAccount()
+  if(!id)return
+  const settings=await settingsFor(id).catch(()=>null)
+  if(!settings||settings.provider==='excerpts'||isWeb(settings.provider))return
+  const {question='',sources=[],marks}=body as {question?:string,sources?:string[],marks?:number}
+  const revision=await libraryRevision()
+  const store=await loadStore()
+  if(!sources.length||!sources.every(key=>store.sources.some(s=>s.book===bid&&s.id===key)))return
+  const rows=buildRows(store,sources)
+  const pool=answerRows(question,rows)
+  const matches=evidence(question,pool)
+  const hits=(matches.length?matches:/^summari[sz]e my selected sources/i.test(question)?rows:rankRows(question,rows)).slice(0,6)
+  if(!hits.length)return
+  const name=names[settings.provider]
+  try{
+    const points=await generate(id,settings,question,hits.map(h=>h.body.slice(0,1800)),marks)
+    if(!points.length)return {id,revision,mode:name+' · No supported answer · Excerpts'}
+    return {id,revision,mode:name+(marks?' · '+marks+' marks':''),parts:points.map(({text,index})=>({text,ref:cite(hits[index])}))}
+  }catch{
+    return {id,revision,mode:name+' unavailable · Source excerpts'}
+  }
+}
 export async function localRequest<T>(url:string,body?:unknown,method=body?'POST':'GET'):Promise<T>{
-  return await navigator.locks.request('folio-library',()=>requestLocked<T>(url,body,method))
+  const chat=method==='POST'&&url.match(/^\/books\/([^/]+)\/study\/chat$/)
+  const answer=chat&&body?await modelAnswer(chat[1],body):undefined
+  return await navigator.locks.request('folio-library',async()=>{
+    if(answer&&(await libraryRevision()!==answer.revision||await currentAccount()!==answer.id))err('The library or account changed. Please ask again.')
+    return requestLocked<T>(url,body,method,answer)
+  })
 }
 
-async function requestLocked<T>(url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
+async function requestLocked<T>(url: string, body?: unknown, method = body ? 'POST' : 'GET',answer?:ModelAnswer): Promise<T> {
   const s = await loadStore()
   const path = url.split('?')[0]
 
@@ -515,7 +545,8 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
     const q = (req.question || '').trim()
 
     if (action === 'search') {
-      return rankRows(q, rows).map(r => ({text: r.body, heading: r.title, ref: cite(r)})) as T
+      const found=/^summari[sz]e my selected sources$/i.test(q)?rows.slice(0,6):rankRows(q, rows)
+      return found.map(r => ({text: r.body, heading: r.title, ref: cite(r)})) as T
     }
 
     let title = q
@@ -541,6 +572,10 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
       }
       if (!parts.length) {
         parts = [{text: "I couldn't find an answer in the selected sources. Try a different term or include more sources."}]
+      }
+      if(answer){
+        mode=answer.mode
+        if(answer.parts)parts=answer.parts
       }
     } else if (action === 'summary' || action === 'guide') {
       title = action === 'summary' ? 'Source summary' : 'Study guide'
