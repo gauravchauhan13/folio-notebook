@@ -1,6 +1,5 @@
 *{box-sizing:border-box}
 :root{font:14px 'Inter Variable',Arial,sans-serif;color-scheme:light;--bg:#f5f6fa;--surface:white;--ink:#222331;--muted:#747686;--line:#e5e6ee;--brand:#6a50e9;--tint:#f0edff;--hover:#f6f6fa;--shade:0 2px 4px #28235103;--paper:#ffffffbd}
-:root[data-theme=dark]{color-scheme:dark;--bg:#15151b;--surface:#202029;--ink:#f0eff8;--muted:#acabbc;--line:#373744;--brand:#ae9aff;--tint:#3c345f;--hover:#2c2c38;--paper:#222230}
 body{background:var(--bg);color:var(--ink);letter-spacing:-.015em}
 button,input,textarea,a{font:inherit;color:inherit;letter-spacing:inherit}
 button,a{border:0;background:none;padding:0;cursor:pointer;display:inline-flex;align-items:center;justify-content:center;gap:8px;text-decoration:none;transition:background .16s,box-shadow .16s,transform .16s,color .16s}
@@ -11,7 +10,7 @@ svg{width:18px;height:18px;flex:none;stroke-width:1.8}
 h2,h3,p{margin:0}h2{font-size:17px;font-weight:640;letter-spacing:-.035em}h3{font-size:15px;font-weight:630}
 .space{flex:1}
 .app{height:100dvh;display:flex;flex-direction:column}
-.top,header,.saved,.brand,.actions,.answer-actions,.byline,.toolbar,.notes-head,.search,nav{display:flex;align-items:center}
+.top,header,.saved,.brand,.actions,.answer-actions,.byline,.toolbar,.notes-head,.search,.workspace-tabs{display:flex;align-items:center}
 .top{height:73px;flex:none;padding:0 2%;gap:9px}
 .brand{gap:9px;font-size:25px;font-weight:720;letter-spacing:-.055em}
 .brand img{width:34px;height:36px}
@@ -28,7 +27,7 @@ h2,h3,p{margin:0}h2{font-size:17px;font-weight:640;letter-spacing:-.035em}h3{fon
 .top .icon:hover{background:var(--line)}
 .top .icon svg{width:20px;height:20px}
 .avatar{height:35px;width:35px;flex:none;border-radius:50%;margin-left:7px;background:#e1dafa;color:#5739be;font-weight:650;font-size:15px}
-nav{display:none}
+.workspace-tabs{display:none}
 main{display:grid;grid-template-columns:clamp(260px,22vw,350px) minmax(0,1fr) clamp(270px,22.5vw,360px);gap:16px;flex:1;min-height:0;padding:0 1.55% 1.55%;width:100%;max-width:1920px;align-self:center}
 main.focused{grid-template-columns:1fr;max-width:1100px}
 .focused .sources,.focused .studio{display:none}
@@ -124,7 +123,6 @@ article:hover .answer-actions>button,.answer-actions>button:focus-visible{opacit
 .cards{--card:#e3f2ff;color:#378be4}
 .quiz{--card:#ffefde;color:#e48736}
 .guide{--card:#def6ef;color:#24a086}
-[data-theme=dark] .tools button{background:color-mix(in srgb,var(--surface) 80%,currentColor)}
 .notes-head{padding:17px 0 10px;border-top:1px solid var(--line);justify-content:space-between;margin:24px 0 0}
 .notes-head h3{font-size:16px}
 .note{width:100%;padding:11px 3px;border-radius:10px}
@@ -163,7 +161,7 @@ dialog::backdrop{background:#16152a66;backdrop-filter:blur(3px)}
 .cite-long{background:var(--tint);color:var(--brand);font-weight:550;font-size:12px;border-radius:7px;padding:4px 9px;text-align:left;overflow-wrap:anywhere;margin-bottom:5px}
 .toolbar,.tabs{display:flex;align-items:center;gap:7px;margin-bottom:14px}
 .tabs button{font-size:13px;border-radius:7px;padding:5px 10px}
-.tabs button.active,nav button.active{background:var(--tint);color:var(--brand)}
+.tabs button.active{background:var(--tint);color:var(--brand)}
 .page-input{padding:3px;width:54px;text-align:center}
 .viewport{border:1px solid var(--line);margin-bottom:12px;max-height:55dvh;overscroll-behavior:contain}
 .viewport img{display:block;height:auto}
@@ -203,8 +201,8 @@ dialog::backdrop{background:#16152a66;backdrop-filter:blur(3px)}
   main{display:flex;padding:0 12px 12px;max-width:800px}
   .panel,.expand,.focused .panel{display:none}
   .panel.visible,.focused .panel.visible{display:flex;flex:1}
-  nav{display:flex;align-self:center;gap:10px;margin-bottom:10px}
-  nav button{padding:8px 18px;font-weight:550;border-radius:9px}
+  .workspace-tabs{display:flex;align-self:center;gap:10px;margin-bottom:10px}
+  .workspace-tabs button{padding:8px 18px;font-weight:550;border-radius:9px}
   .top{height:60px;padding:0 16px}
   .source-row .more{opacity:1;position:static;background:none;width:32px}
   .source-row:hover .source{padding-right:0}
@@ -218,7 +216,7 @@ dialog::backdrop{background:#16152a66;backdrop-filter:blur(3px)}
   .top{gap:3px;padding:0 9px}.top i{margin:0 4px}.avatar,.saved{display:none}
   .book-name{font-size:14px;gap:6px}
   .notebooks{left:-60px}
-  nav button{padding:7px 16px}
+  .workspace-tabs button{padding:7px 16px}
   .scroll{padding:14px}.panel{border-radius:15px}.panel>header{padding:0 13px}
   .composer-wrap{padding:4px 10px 9px}.composer{padding:10px 12px}
   .composer textarea,.editor input,.editor textarea,.practice input{font-size:16px}

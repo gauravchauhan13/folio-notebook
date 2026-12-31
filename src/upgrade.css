@@ -138,7 +138,7 @@ button[aria-expanded]>svg{transition:transform .18s}
   .toolbar{flex-wrap:wrap}
 }
 @media print{
-  :root,:root[data-theme=dark]{--brand:#40369b;--ink:#111;--surface:#fff;--bg:#fff;--muted:#555;color-scheme:light}
+  :root{--brand:#40369b;--ink:#111;--surface:#fff;--bg:#fff;--muted:#555;color-scheme:light}
   body,.app,dialog[open],.dialog-box,.dialog-body{display:block;position:static;overflow:visible;height:auto;max-height:none;width:100%;max-width:none;box-shadow:none;padding:0;margin:0}
   .app>:not(dialog),dialog button:not(.cite-long),.mindmap,.exports,.actions,dialog::backdrop{display:none!important}
   .print-ref{display:block}

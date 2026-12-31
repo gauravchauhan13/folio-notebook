@@ -4,6 +4,8 @@ import os
 import shutil
 import sqlite3
 import time
+import tempfile
+from starlette.background import BackgroundTask
 import uuid
 from contextlib import asynccontextmanager, contextmanager
 from pathlib import Path
@@ -15,7 +17,7 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 from starlette.middleware.trustedhost import TrustedHostMiddleware
 
-from . import documents, retrieval, revision
+from . import documents, retrieval, revision, library_archive
 
 ROOT = Path(__file__).resolve().parents[1]
 DATA = Path(os.getenv("FOLIO_DATA", ROOT/".study")).resolve()
@@ -43,6 +45,9 @@ def init():
         c.executescript("""
             pragma journal_mode=wal;
             create table if not exists books(id text primary key,name text, sample integer);
+            create table if not exists desk(
+              book text references books on delete cascade, name text, value text,
+              primary key(book,name));
             create table if not exists sources(
               id text primary key,book text references books on delete cascade,
               name text,count integer,gaps text,preview text);
@@ -58,6 +63,7 @@ def init():
               kind text, title text, parts text, scope text, mode text, created real);
         """)
         revision.init(c)
+        library_archive.init(c)
         # Add labels without changing the IDs of existing citations.
         for table, labels in (("books", ("subject","semester")), ("sources", ("unit",))):
             fields = {r[1] for r in c.execute(f"pragma table_info({table})")}
@@ -68,9 +74,6 @@ def init():
         saved = c.execute("select value from preferences where name='model'").fetchone()
         if saved and saved[0] in retrieval.models():
             retrieval.select_model(saved[0])
-        if not c.execute("select 1 from books").fetchone():
-            from .sample import seed
-            seed(c)
         # Once personal files have been added, treat the starter book as personal.
         c.execute("""update books set sample=0 where sample=1 and exists(
              select 1 from sources s where s.book=books.id and not exists(
@@ -126,10 +129,47 @@ class Study(BaseModel):
     question: str = Field(default="", max_length=1200)
 
 
+class Passage(BaseModel):
+    color: str | None = Field(default=None, pattern="^(yellow|pink|mint|lilac)$")
+    offset: int | None = Field(default=None, ge=0)
+    source: str
+    n: int
+    field: str
+    quote: str = Field(min_length=1, max_length=5000)
+
+
 class Note(BaseModel):
+    sticky: str | None = Field(default=None, pattern="^(yellow|pink|mint|lilac)$")
+    ref: Passage | None = None
     title: str = Field(min_length=1, max_length=160)
     text: str = Field(default="", max_length=80000)
     entry: str = ""
+
+
+@app.get("/api/archive/revision")
+def archive_revision():
+    with db() as c:
+        return {"revision": library_archive.revision(c)}
+
+
+@app.get("/api/archive")
+def archive_download():
+    with tempfile.NamedTemporaryFile(suffix=".zip", delete=False) as tmp:
+        path = Path(tmp.name)
+    try:
+        with db() as c:
+            version = library_archive.export(c, DATA, path)
+        return FileResponse(path, media_type="application/zip", headers={"X-Folio-Revision": version},
+                            background=BackgroundTask(path.unlink, missing_ok=True))
+    except Exception:
+        path.unlink(missing_ok=True)
+        raise
+
+
+@app.post("/api/archive")
+def archive_restore(expected: str, file: UploadFile):
+    with db() as c:
+        return {"revision": library_archive.restore(c, DATA, file.file, expected)}
 
 
 @app.get("/api/books")
@@ -196,14 +236,33 @@ def remove_book(bid: str):
         get(c, "books", bid)
         ids = [s[0] for s in c.execute("select id from sources where book=?", (bid,))]
         c.execute("delete from books where id=?", (bid,))
-        if not c.execute("select 1 from books").fetchone():
-            c.execute("insert into books(id,name,sample) values (?,'My notebook',0)", (uid(),))
     for sid in ids:
         shutil.rmtree(DATA/sid, ignore_errors=True)
 
 
 def decode(row):
     return dict(dict(row), parts=json.loads(row["parts"]), scope=json.loads(row["scope"]))
+
+
+@app.get("/api/books/{bid}/desk")
+def get_desk(bid: str):
+    with db() as c:
+        get(c, "books", bid)
+        return {key: json.loads(value) for key, value in c.execute(
+            "select name,value from desk where book=?", (bid,))}
+
+
+@app.put("/api/books/{bid}/desk")
+def update_desk(bid: str, body: dict):
+    with db() as c:
+        get(c, "books", bid)
+        for name, value in body.items():
+            if name not in ("tasks", "layout") and not name.startswith("reading-"):
+                raise HTTPException(400, "Unknown desk item")
+            if name.startswith("reading-"):
+                validate(c, bid, [name[8:]])
+            c.execute("insert or replace into desk values(?,?,?)", (bid,name,json.dumps(value)))
+    return {"saved": True}
 
 
 @app.get("/api/books/{bid}")
@@ -228,6 +287,7 @@ def store(c, bid, sid, name, path):
     c.executemany("insert into pages values (?,?,?,?)",
                   [(sid,n,p["title"],json.dumps(p)) for n,p in enumerate(pages,1)])
     c.executemany("insert into chunks values (?,?,?,?,?)", [(sid,*v) for v in vectors])
+    return gaps
 
 
 @app.post("/api/books/{bid}/sources")
@@ -246,7 +306,7 @@ def upload(bid: str, file: UploadFile):
         with path.open("wb") as f:
             shutil.copyfileobj(file.file, f)
         with db() as c:
-            store(c,bid,sid,name,path)
+            gaps = store(c,bid,sid,name,path)
             c.execute("update books set sample=0 where id=?",(bid,))
     except Exception as exc:
         shutil.rmtree(folder, ignore_errors=True)
@@ -255,13 +315,14 @@ def upload(bid: str, file: UploadFile):
         logging.exception("Import failed")
         error = str(exc) if isinstance(exc,ValueError) else "Could not read this document. Check its format and password protection."
         raise HTTPException(422,error) from exc
-    return {"id":sid}
+    return {"id":sid, "gaps":gaps if ext==".pdf" else []}
 
 
 @app.delete("/api/sources/{sid}")
 def remove_source(sid: str):
     with db() as c:
         s = get(c,"sources",sid)
+        c.execute("delete from desk where book=? and name=?", (s["book"], "reading-"+sid))
         c.execute("delete from entries where book=? and instr(scope,?)>0", (s["book"],sid))
         c.execute("delete from sources where id=?", (sid,))
     shutil.rmtree(DATA/sid, ignore_errors=True)
@@ -272,6 +333,37 @@ def original(sid: str):
     with db() as c:
         s = get(c,"sources",sid)
         return FileResponse(next((DATA/sid).glob("original.*")), filename=s["name"])
+
+
+class OcrPage(BaseModel):
+    n: int = Field(ge=1, le=300)
+    text: str = Field(min_length=1, max_length=80000)
+    replace: bool = False
+
+
+@app.post("/api/sources/{sid}/ocr")
+def index_ocr(sid: str, body: OcrPage):
+    text = body.text.strip()
+    with db() as c:
+        source = get(c, "sources", sid)
+        if source["preview"] != "pdf" or body.n > source["count"] or not text:
+            raise HTTPException(400, "Invalid PDF page or OCR text.")
+        content = c.execute("select content from pages where source=? and n=?", (sid,body.n)).fetchone()[0]
+        page = json.loads(content)
+        if page["text"].strip() and not body.replace:
+            raise HTTPException(409, "Page already has text.")
+        page.update(text=text, title=text.splitlines()[0][:120], ocr=True)
+        chunks = retrieval.chunks([page])
+        updated = c.execute("update pages set title=?,content=? where source=? and n=? and content=?",
+                            (page["title"],json.dumps(page),sid,body.n,content))
+        if not updated.rowcount:
+            raise HTTPException(409, "Page changed during recognition.")
+        c.execute("delete from chunks where source=? and n=?", (sid, body.n))
+        c.executemany("insert into chunks values (?,?,?,?,?)",
+                      [(sid, body.n, *row[1:]) for row in chunks])
+        gaps = json.loads(get(c, "sources", sid)["gaps"])
+        c.execute("update sources set gaps=? where id=?", (json.dumps([n for n in gaps if n != body.n]),sid))
+    return {"saved": True}
 
 
 @app.get("/api/sources/{sid}/pages/{n}")
@@ -309,6 +401,18 @@ def validate(c,bid,scope):
     allowed = {s[0] for s in c.execute("select id from sources where book=?", (bid,))}
     if not set(scope) <= allowed:
         raise HTTPException(409, "Sources changed. Refresh and try again.")
+
+
+@app.post("/api/books/{bid}/reading")
+def reading(bid: str, body: Study):
+    with db() as c:
+        validate(c, bid, body.sources)
+        result = []
+        for sid in dict.fromkeys(body.sources):
+            for n, content in c.execute("select n,content from pages where source=? order by n", (sid,)):
+                page = json.loads(content)
+                result.append(dict(source=sid, n=n, title=page["title"], text=page["text"], notes=page.get("notes", "")))
+        return result
 
 
 @app.post("/api/books/{bid}/study/{action}")
@@ -368,13 +472,24 @@ def study(bid: str,action: str,body: Study):
 def save_note(bid: str, body: Note):
     with db() as c:
         get(c,"books",bid)
+        if body.ref:
+            ref = body.ref
+            validate(c, bid, [ref.source])
+            row = c.execute("select content from pages where source=? and n=?", (ref.source, ref.n)).fetchone()
+            if not row or ref.field not in ("text", "notes") or ref.quote not in json.loads(row[0]).get(ref.field, ""):
+                raise HTTPException(400, "Select text from this page.")
+            return entry(c, bid, "note", body.title, [{"text": body.text, "ref": ref.model_dump(exclude_none=True)}],
+                         [ref.source], "Annotation")
         if body.entry:
             old = decode(get(c,"entries",body.entry))
             if old["book"] != bid:
                 raise HTTPException(404)
             if old["kind"] != "note":
                 return entry(c,bid,"note",body.title,old["parts"],old["scope"],"Saved answer")
-        return entry(c,bid,"note",body.title,[{"text":body.text}],eid=body.entry or None)
+        part = {"text": body.text}
+        if body.sticky:
+            part["sticky"] = body.sticky
+        return entry(c,bid,"note",body.title,[part],eid=body.entry or None)
 
 
 @app.delete("/api/entries/{eid}")

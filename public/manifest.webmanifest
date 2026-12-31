@@ -1,0 +1,13 @@
+{
+  "name": "Folio Study Notebook",
+  "short_name": "Folio",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "theme_color": "#fbf8f6",
+  "background_color": "#fbf8f6",
+  "icons": [
+    {"src":"/folio-192.png","sizes":"192x192","type":"image/png"},
+    {"src":"/folio-512.png","sizes":"512x512","type":"image/png","purpose":"any maskable"}
+  ]
+}

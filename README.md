@@ -6,9 +6,55 @@ A single-user, on-device study notebook. React and TypeScript provide the interf
 
 Double-click **start.cmd** or run it from PowerShell. Open [Folio](http://127.0.0.1:8765). If an instance is already running, use that link. Keep the terminal open while studying. Stop with Ctrl+C.
 
-Open the Deep Learning dropdown and choose **New notebook**. Add a PPTX, PPT or PDF, wait for indexing, and choose the checkboxes that define your question's scope. Click a numbered citation to return to the slide, extracted text or speaker notes. Use the viewer's download button for the exact original file.
+Folio opens on **Your study space**. A fresh library has zero notebooks. Choose **New notebook**, name it, and use **Add sources** in the workspace. **Import files** on the empty dashboard also prompts for a notebook name first. Choose the checkboxes that define your question's scope. Click a numbered citation to return to a passage. The viewer downloads the original when available.
 
-New installations start with a removable Deep Learning example. Its opening exchange and CNN diagram are prewritten. Both practice papers are fictional. A notebook with personal uploads is treated as a personal notebook. Deleting a notebook removes all its files, answers and notes.
+Deleting the last notebook leaves the library empty. Older unmodified Deep Learning examples are hidden on the dashboard. Personal notebooks remain available. Screenshots and automated tests use temporary data.
+
+Open **Account** on the dashboard to see your local profile and activity. Click the illustrated profile to change your display name. This is a local preference. Optional Google and GitHub sign-in, email links, SMS and Drive backups are described in [cloud setup](CLOUD.md). See [the implementation checklist](IMPLEMENTATION.md).
+
+## V10 offline and cloud features
+
+After the first online load of a production static build, the browser can install Folio and reopen its cached interface offline. Use your browser’s install or Add to Home Screen command. The local Python version requires the running API. **Account → Share** downloads a Markdown copy without a cloud account. See [cloud configuration](CLOUD.md) for Google sign-in, backup sync and shared notebook rooms.
+
+## V8 study desk
+
+Open a notebook or create your first one. The home dashboard has five shortcuts for the current notebook and library.
+
+- **Calendar** schedules tasks, deadlines and exams. Pick a date or use All tasks. Completion, editing and deletion are saved per notebook. An exam date from Revision also appears here.
+- **Sticky board** displays Studio sticky notes. Drag the handle at the top, resize from the corner and click the text to edit it. Arrange notes resets the layout.
+- **Focus** starts a 25-minute work session or five-minute break. Change durations while paused. The timer survives navigation and reload. Start each new phase manually.
+- **Search** or Ctrl/Cmd+K searches across notebooks, source text, speaker notes, chats, saved notes and highlights. Select a result to open it.
+- **Bookmarks** lists saved pages and recently opened sources with counts of distinct pages visited. Toggle the bookmark in the document toolbar to save or remove a page.
+
+## V6 exam practice
+
+Choose your sources in the workspace, then open **Exams**. Check the files that contain past papers. Leave the reference slides and readings unchecked in the Exams list. Folio detects numbered and common English question prompts, groups exact repeats after normalizing case and punctuation, and counts terms by question. Check the linked pages for wrapped lines, unusual marks and missed questions.
+
+Start a timed mock from the detected questions or generate explanation prompts from the titles of selected readings. Choose up to 20 questions and 1–120 minutes. The clock continues through navigation and reloads in the same tab. The attempt stays in browser session storage until you start a new exam or close the tab. Use **Save results to Studio** for a permanent note with your answers and review terms.
+
+Scores estimate keyword coverage only. Folio finds a passage by shared question terms, looks for up to ten different non-prompt terms in the answer and scales the matched fraction by the marks. Unmatched questions require self-review. This cannot judge arguments, negation, synonyms or mathematical correctness. Compare your answer with the linked source and the course marking scheme.
+
+## V5 dashboard and annotations
+
+**Library → Account** shows the current notebook's daily goal, last seven days of ratings, difficult card count and optional exam date. Use **Revision → Study plan** to change the goal or date.
+
+Open a source, switch to **Extracted text** or **Speaker notes**, select a passage and choose **Save highlight**. Choose yellow, pink, mint or lilac and add an optional comment. The viewer lists saved annotations for that page and field. Select one to highlight the passage. The citation on the Studio note returns to that page. Deleting the source removes associated annotations.
+
+Use **Studio → Sticky notes → +** to pin a colored reminder to a notebook. Click the reminder to edit, recolor or delete it. These notes and source highlights are included in backups.
+
+## V4 storage and recovery
+
+The static site uses IndexedDB, keyword retrieval and PDF.js. Use a modern browser on HTTPS or localhost. Notebooks stay in that browser profile and site origin. The initial load migrates existing localStorage notebooks. Old uploads whose originals were already lost retain extracted text only. Reimport those files to get original previews. The web interface runs English OCR locally on PDF uploads with missing page text. For existing files, use the source menu → Retry OCR for missing pages, or open Extracted text → Run OCR on this page. Check names, formulas and numbers against the original. The Python version uses its own SQLite library. These two stores do not sync.
+
+- **Browser** — Open Notebook settings and choose **Export library**. The unencrypted ZIP includes the entire browser library and available originals. Restore only your own backups. Restore replaces all browser notebooks. Export the current library first. ZIP processing uses memory proportional to library size. Browser storage limits still apply.
+- **Local Python** — Stop Folio. Run the following PowerShell commands from the project directory. Use a new destination for each copy. The second command restores to a separate directory. The last two start Folio against that copy. Remove the environment variable to return to the default library.
+
+~~~powershell
+.venv\Scripts\python.exe backup.py ..\FolioBackup
+.venv\Scripts\python.exe backup.py ..\FolioRestored --from-folder ..\FolioBackup
+$env:FOLIO_DATA = (Resolve-Path ..\FolioRestored).Path
+.\start.cmd
+~~~
 
 ## V3 daily revision
 
@@ -50,7 +96,7 @@ The downloader verifies weights with SHA-256. Rerun it after interrupted transfe
 - [MiniLM quantized ONNX](https://huggingface.co/Xenova/all-MiniLM-L6-v2) embeds chunks locally. Hybrid ranking combines cosine similarity, inverse-frequency term overlap and title matches. A local [MS MARCO cross-encoder](https://huggingface.co/Xenova/ms-marco-MiniLM-L-6-v2) reranks up to 18 candidates. Existing installations can add the reranker by running the downloader with `--embed-only`.
 - [Qwen2.5 1.5B Instruct GGUF](https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF) generates answers locally on CPU. The first request loads the model. Generated lines must point to a retrieved block and pass term and numeric checks. Unusable output falls back to labeled excerpts. The model can still make factual mistakes. Verify citations.
 - Full summaries pick highlights across readable pages and optionally add a generated overview of representative passages. The study guide collects source text. Comparisons present excerpts by topic. Quizzes and flashcards use fill-in-the-blank prompts. These tools work without the language model.
-- Scanned text, diagrams and equations embedded as pictures are outside the search index. Previewed PowerPoint geometry is approximate. Legacy PPT uses LibreOffice if `soffice` is on PATH or `FOLIO_SOFFICE` points to the executable. Otherwise Folio attempts a text outline. Convert older files to PPTX if text is missing. Unit summaries use explicit unit labels in filenames or page titles.
+- OCR targets printed English on scanned PDF pages. Image-only slides, handwriting, diagrams and equations may remain unsearchable. Previewed PowerPoint geometry is approximate. Legacy PPT uses LibreOffice if `soffice` is on PATH or `FOLIO_SOFFICE` points to the executable. Otherwise Folio attempts a text outline. Convert older files to PPTX if text is missing. Unit summaries use explicit unit labels in filenames or page titles.
 - Source limits are 50 MB and 300 pages per upload, 2,000 pages per notebook. Keep the app open while a file is indexing. Data is stored unencrypted in `.study` unless `FOLIO_DATA` is set. Deleting a file also removes dependent answers and generated material. Back up this folder with the app stopped.
 - This is a local MVP for trusted personal files. There are no remote accounts, isolated worker processes or multi-user permissions. Keep the service on loopback. See [the roadmap](STUDY_PLATFORM_PLAN.md) for production goals.
 
@@ -62,5 +108,9 @@ Start the API with `start.cmd` and run `npm.cmd run dev` for Vite with an API pr
 .venv\Scripts\python.exe -m pytest -q --basetemp=.test-tmp
 npm.cmd run build
 npm.cmd run test:ui
+npm.cmd run test:static
+npm.cmd run test:cloud
+npm.cmd run test:nav
+npm.cmd run test:ocr
 ```
 

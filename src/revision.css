@@ -96,7 +96,6 @@
 .ratings b{text-transform:capitalize;font-weight:630;width:100%}
 .ratings span{font-size:12px}
 .again{--tone:#bb4853}.hard{--tone:#ac6319}.good{--tone:#11816d}.easy{--tone:#654bc8}
-[data-theme=dark] .again{--tone:#ff989c}[data-theme=dark] .hard{--tone:#ffbb76}[data-theme=dark] .good{--tone:#65e6cb}[data-theme=dark] .easy{--tone:#c6b7ff}
 .session-done{align-items:center;text-align:center;padding:44px 20px}
 .session-done>svg{width:52px;height:52px;color:#29b49b}
 @media(max-width:920px){

@@ -7,6 +7,11 @@ import assert from 'node:assert/strict'
 const data=await mkdtemp(resolve('.test-notebooks-'))
 const url='http://127.0.0.1:8798'
 const python=process.platform==='win32'?'.venv/Scripts/python.exe':'.venv/bin/python'
+execFileSync(python,['-c',`from folio import server,sample
+server.init()
+with server.db() as c:
+    sample.seed(c)
+    c.execute("update books set sample=0")`],{env:{...process.env,FOLIO_EXTRACT_ONLY:'true',FOLIO_DATA:data}})
 const child=spawn(python,['-m','uvicorn','folio.server:app','--port','8798','--log-level','warning'],
     {env:{...process.env,FOLIO_EXTRACT_ONLY:'true',FOLIO_DATA:data},stdio:'inherit',windowsHide:true})
 let browser
@@ -29,6 +34,14 @@ try {
     await p.locator('article').last().locator('.answer-actions').waitFor()
   }
   await p.goto(url)
+  await title('Exam practice')
+  await p.locator('.exam-setup .primary:enabled').waitFor()
+  await p.locator('.exam-setup .primary').click()
+  await p.getByLabel('Answer 1',{exact:true}).fill('CNN architecture')
+  await button('Submit exam')
+  await button('Save results to Studio')
+  await p.getByText('Saved to Studio').waitFor()
+  await p.locator('.exam-back').click()
   await title('Daily revision')
   await button('Study plan')
   await p.getByLabel('Daily reviews').fill('2')

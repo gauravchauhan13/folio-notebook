@@ -12,3 +12,12 @@ __pycache__/
 .env
 .test-*
 
+
+.env.local
+.env.*.local
+
+public/ocr/
+
+.vercel
+.env*
+!.env.example

@@ -4,22 +4,33 @@
   "version": "0.1.0",
   "type": "module",
   "scripts": {
-    "dev": "vite",
-    "build": "tsc --noEmit && vite build",
+    "dev": "node ocr-assets.mjs && vite",
+    "build": "node ocr-assets.mjs && tsc --noEmit && vite build && node offline.mjs",
+    "test:cloud": "node tests/cloud.mjs",
+    "check:google": "node check-google.mjs",
+    "test:ocr": "node tests/ocr.mjs",
+    "test:nav": "node tests/navigation.mjs",
+    "test:static": "node tests/practice.mjs",
     "test:ui": "node tests/browser.mjs"
   },
   "dependencies": {
     "@fontsource-variable/inter": "^5.2.5",
+    "@supabase/supabase-js": "^2.121.0",
+    "@tesseract.js-data/eng": "^1.0.0",
     "docx": "^9.17.0",
+    "fflate": "^0.8.4",
+    "idb": "^8.0.4",
     "katex": "^0.19.1",
     "lucide-react": "^0.544.0",
     "motion": "^15.0.3",
+    "pdfjs-dist": "^5.4.624",
     "react": "^19.1.1",
     "react-dom": "^19.1.1",
     "react-markdown": "^10.1.0",
     "rehype-katex": "^7.0.1",
     "remark-gfm": "^4.0.1",
-    "remark-math": "^6.0.0"
+    "remark-math": "^6.0.0",
+    "tesseract.js": "^7.0.0"
   },
   "devDependencies": {
     "@types/react": "^19.1.10",

@@ -10,3 +10,12 @@ dist
 node_modules
 .git
 vvv.md
+
+.env
+.env.local
+.env.*.local
+
+.env*
+public/ocr
+*.log
+*-preview.png

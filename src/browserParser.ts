@@ -75,6 +75,7 @@ async function parsePptx(buffer: ArrayBuffer): Promise<{pages: Page[], preview: 
   const slides = [...files.keys()]
     .map(k => ({key: k, m: k.match(/^ppt\/slides\/slide(\d+)\.xml$/)})).filter(x => x.m)
     .sort((a, b) => Number(a.m![1]) - Number(b.m![1]))
+  if(slides.length>300) throw Error('Limit this presentation to 300 slides.')
   if (!slides.length) throw new Error('No slides found in this presentation.')
   const pages: Page[] = []
   for (const {key, m} of slides) {
@@ -105,113 +106,37 @@ async function parsePptx(buffer: ArrayBuffer): Promise<{pages: Page[], preview: 
   return {pages, preview: 'pptx'}
 }
 
-function decodePdfLiteral(raw: string): string {
-  return raw
-    .replace(/\\n/g, '\n')
-    .replace(/\\r/g, '\r')
-    .replace(/\\t/g, '\t')
-    .replace(/\\([()\\])/g, '$1')
-    .replace(/\\([0-7]{1,3})/g, (_, oct) => String.fromCharCode(parseInt(oct, 8)))
+export async function openPdf(buffer:ArrayBuffer){
+  const pdf=await import('pdfjs-dist')
+  pdf.GlobalWorkerOptions.workerSrc=new URL('pdfjs-dist/build/pdf.worker.min.mjs',import.meta.url).href
+  return pdf.getDocument({data:buffer,isEvalSupported:false}).promise
 }
 
-function extractPdfStrings(content: string): string[] {
-  const blocks: string[] = []
-  const btRegex = /BT\b([\s\S]*?)\bET/g
-  let bm: RegExpExecArray | null
-  while ((bm = btRegex.exec(content)) !== null) {
-    const seg = bm[1]
-    const parts: string[] = []
-    const opRegex = /\(((?:\\.|[^\\()])*)\)\s*Tj|\[((?:\\.|[^\]])*)\]\s*TJ/g
-    let om: RegExpExecArray | null
-    while ((om = opRegex.exec(seg)) !== null) {
-      if (om[1] !== undefined) {
-        parts.push(decodePdfLiteral(om[1]))
-      } else if (om[2] !== undefined) {
-        const inner = om[2].matchAll(/\(((?:\\.|[^\\()])*)\)/g)
-        let line = ''
-        for (const piece of inner) line += decodePdfLiteral(piece[1])
-        if (line.trim()) parts.push(line)
-      }
+async function parsePdf(buffer:ArrayBuffer):Promise<{pages:Page[],preview:'pdf'}>{
+  const doc=await openPdf(buffer)
+  const pages:Page[]=[]
+  try{
+    if(doc.numPages>300) throw Error('Split this PDF into files of up to 300 pages.')
+    for(let n=1;n<=doc.numPages;n++){
+      const page=await doc.getPage(n)
+      const {items}=await page.getTextContent()
+      const text=items.map(i=>'str' in i?i.str+(i.hasEOL?'\n':' '):'').join('').trim()
+      const title=text.split('\n')[0].slice(0,120)||'Page '+n
+      const {width,height}=page.getViewport({scale:1})
+      pages.push({title,text,notes:'',boxes:[],ratio:width/height,background:'#fff'})
+      page.cleanup()
     }
-    const joined = parts.join(' ').replace(/\s+/g, ' ').trim()
-    if (joined) blocks.push(joined)
-  }
-  return blocks
-}
-
-async function parsePdf(buffer: ArrayBuffer): Promise<{pages: Page[], preview: 'pdf'}> {
-  const rawBytes = new Uint8Array(buffer)
-  const latin1 = new TextDecoder('latin1').decode(rawBytes)
-  const pageCountMatches = latin1.match(/\/Type\s*\/Page\b(?!s)/g)?.length || 0
-  const streamChunks: string[] = []
-  const streamRegex = /<<([\s\S]*?)>>\s*stream\r?\n/g
-  let sm: RegExpExecArray | null
-  while ((sm = streamRegex.exec(latin1)) !== null) {
-    const dict = sm[1]
-    const start = sm.index + sm[0].length
-    const endIdx = latin1.indexOf('endstream', start)
-    if (endIdx < 0) continue
-    let end = endIdx
-    while (end > start && (rawBytes[end - 1] === 10 || rawBytes[end - 1] === 13)) end--
-    const slice = rawBytes.subarray(start, end)
-    let text = ''
-    if (/\/FlateDecode\b/.test(dict)) {
-      try {
-        const out = await inflate(slice, 'deflate')
-        text = td.decode(out)
-      } catch {
-        try {
-          const out = await inflate(slice, 'deflate-raw')
-          text = td.decode(out)
-        } catch { continue }
-      }
-    } else {
-      text = td.decode(slice)
-    }
-    if (text.includes('BT') && (text.includes('Tj') || text.includes('TJ'))) {
-      const extracted = extractPdfStrings(text)
-      if (extracted.length) streamChunks.push(extracted.join('\n'))
-    }
-  }
-  const pageCount = Math.max(pageCountMatches, streamChunks.length, 1)
-  const pages: Page[] = []
-  if (streamChunks.length) {
-    const count = Math.max(streamChunks.length, pageCountMatches || streamChunks.length)
-    for (let i = 0; i < count; i++) {
-      const chunk = streamChunks[i] || ''
-      const lines = chunk.split('\n').map(s => s.trim()).filter(Boolean)
-      const title = (lines[0] || `Page ${i + 1}`).slice(0, 120)
-      const body = lines.slice(1).join('\n')
-      pages.push({
-        title,
-        text: [title, body].filter(Boolean).join('\n'),
-        notes: '',
-        boxes: makeSlideBoxes(title, body || (chunk ? '' : 'Scanned or image-based PDF page.'), `PAGE ${String(i + 1).padStart(2, '0')}`),
-        ratio: 1.25,
-        background: '#FFFFFF',
-      })
-    }
-  } else {
-    for (let i = 0; i < pageCount; i++) {
-      pages.push({
-        title: `Page ${i + 1}`,
-        text: '',
-        notes: '',
-        boxes: makeSlideBoxes(`Page ${i + 1}`, 'No extractable text found in this PDF page (scanned or compressed font encoding). Run Folio locally for OCR/full pypdfium2 rendering.', `PAGE ${String(i + 1).padStart(2, '0')}`),
-        ratio: 1.25,
-        background: '#FFFFFF',
-      })
-    }
-  }
-  return {pages: pages.slice(0, 300), preview: 'pdf'}
+    return {pages,preview:'pdf'}
+  }finally{await doc.destroy()}
 }
 
 function parsePlainText(name: string, raw: string): {pages: Page[], preview: 'pptx'} {
   const clean = raw.replace(/\r\n/g, '\n').trim()
   if (!clean) throw new Error('This file is empty.')
   const sections = clean.split(/\n(?=#+\s)|\n{3,}/).map(s => s.trim()).filter(Boolean)
-  const chunks = sections.length > 1 ? sections : (clean.match(/[\s\S]{1,1400}(?:\n|$)/g) || [clean])
-  const pages: Page[] = chunks.slice(0, 300).map((chunk, i) => {
+  const chunks = sections.length > 1 ? sections : (clean.match(/[\s\S]{1,1400}/g) || [clean])
+  if(chunks.length>300) throw Error('Limit this file to 300 sections.')
+  const pages: Page[] = chunks.map((chunk, i) => {
     const lines = chunk.split('\n').map(l => l.trim()).filter(Boolean)
     const title = (lines[0]?.replace(/^#+\s*/, '') || `${name} · Section ${i + 1}`).slice(0, 120)
     const body = lines.slice(1).join('\n')

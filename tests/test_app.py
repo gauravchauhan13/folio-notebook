@@ -14,6 +14,10 @@ from folio.sample import make_pdf
 def client(tmp_path_factory):
     server.DATA = tmp_path_factory.mktemp("folio")
     with TestClient(server.app) as client:
+        assert client.get('/api/books').json()['books'] == []
+        from folio.sample import seed
+        with server.db() as c:
+            seed(c)
         yield client
 
 
@@ -30,6 +34,35 @@ def sample(client):
 def study(client, book, ids, question, action="chat"):
     return client.post("/api/books/"+book["id"]+"/study/"+action,
                        json={"question":question, "sources":ids})
+
+
+def test_reading_annotation_and_backup(client, tmp_path):
+    from backup import copy_library
+
+    book = sample(client)
+    path = "/api/books/" + book["id"]
+    sid = book["sources"][0]["id"]
+    pages = client.post(path + "/reading", json={"sources": [sid]}).json()
+    assert len(pages) == book["sources"][0]["count"]
+    assert client.post(path + "/reading", json={"sources": ["absent"]}).status_code == 409
+    ref = dict(source=sid, n=1, field="text", quote=pages[0]["text"][:20], color="mint", offset=0)
+    body = dict(title="Highlight", text="Review", ref=ref)
+    note = client.post(path + "/notes", json=body).json()
+    assert note["parts"][0]["ref"] == ref
+    ref["quote"] = "No such passage in the source"
+    assert client.post(path + "/notes", json=body).status_code == 400
+    client.delete("/api/entries/" + note["id"])
+    sticky = {"title": "Reminder", "text": "Read the next chapter", "sticky": "pink"}
+    item = client.post(path + "/notes", json=sticky).json()
+    assert item["parts"][0]["sticky"] == "pink"
+    updated = client.post(path + "/notes", json={**sticky, "entry": item["id"], "sticky": "mint"}).json()
+    assert updated["parts"][0]["sticky"] == "mint"
+    client.delete("/api/entries/" + item["id"])
+    copy_library(server.DATA, tmp_path / "copy")
+    copy_library(tmp_path / "copy", tmp_path / "restored")
+    assert (tmp_path / "restored" / sid).is_dir()
+    with pytest.raises(ValueError):
+        copy_library(server.DATA, tmp_path / "copy")
 
 
 def test_scope_and_rank(client):
@@ -128,3 +161,52 @@ def test_office_math_and_formula_sources():
     assert parts[0]["text"]==latex
     assert parts[0]["ref"]["n"]==4 and parts[0]["context"]=="This expression is a ratio."
 
+
+
+def test_empty_library_survives_restart(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    with TestClient(server.app) as api:
+        assert api.get("/api/books").json()["books"] == []
+        bid = api.post("/api/books", json={"name": "Personal"}).json()["id"]
+        api.delete("/api/books/" + bid).raise_for_status()
+        assert api.get("/api/books").json()["books"] == []
+    with TestClient(server.app) as api:
+        assert api.get("/api/books").json()["books"] == []
+
+
+def test_productivity_desk(client):
+    book = sample(client)
+    path = "/api/books/" + book["id"] + "/desk"
+    data = {"tasks": [{"title": "Read chapter", "day": "2027-01-05"}]}
+    assert client.get(path).json() == {}
+    client.put(path, json=data).raise_for_status()
+    change = {"reading-" + book["sources"][0]["id"]: {"marks": [1], "last": 1}}
+    client.put(path, json=change).raise_for_status()
+    assert client.get(path).json() == {**data, **change}
+    assert client.put(path, json={"reading-missing": {}}).status_code == 409
+    assert client.put(path, json={"invalid": {}}).status_code == 400
+
+
+def test_drive_archive(tmp_path, monkeypatch):
+    monkeypatch.setattr(server, "DATA", tmp_path)
+    with TestClient(server.app) as api:
+        from folio.sample import seed
+        with server.db() as c:
+            seed(c)
+        book = sample(api)
+        original = "/api/sources/" + book["sources"][0]["id"] + "/original"
+        document = api.get(original).content
+        snap = api.get("/api/archive")
+        snap.raise_for_status()
+        old = snap.headers["x-folio-revision"]
+        files = {"file": ("library.zip", snap.content)}
+        api.delete("/api/books/" + book["id"]).raise_for_status()
+        assert api.post("/api/archive?expected="+old, files=files).status_code == 409
+        version = api.get("/api/archive/revision").json()["revision"]
+        api.post("/api/archive?expected="+version, files=files).raise_for_status()
+        assert api.get(original).content == document
+        assert sample(api) == book
+        version = api.get("/api/archive/revision").json()["revision"]
+        invalid = {"file": ("library.zip", b"invalid")}
+        assert api.post("/api/archive?expected="+version, files=invalid).status_code == 400
+        assert sample(api) == book

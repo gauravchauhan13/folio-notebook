@@ -11,6 +11,10 @@ def context(tmp_path,monkeypatch):
     monkeypatch.setattr(server,"DATA",tmp_path)
     monkeypatch.setenv("FOLIO_EXTRACT_ONLY","true")
     with TestClient(server.app) as client:
+        assert client.get('/api/books').json()['books'] == []
+        from folio.sample import seed
+        with server.db() as c:
+            seed(c)
         book=client.get("/api/books").json()["books"][0]
         path="/api/books/"+book["id"]
         sources=[s["id"] for s in client.get(path).json()["sources"]]

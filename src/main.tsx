@@ -1,8 +1,16 @@
+import {SlidingNav} from './SlidingNav'
+import {BackgroundSync} from './Cloud'
+import {Desk,deskTab,Hit} from './Desk'
+import {useFocus} from './Focus'
+import {StickyEditor,paper} from './Stationery'
+import {Exams} from './Exams'
+import './practice.css'
+import {Backup} from './Backup'
 import React,{useState,useEffect,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Plus,ChevronDown,ChevronRight,Check,Copy,Search,X,Settings2,BookOpen,Trash2,LoaderCircle,
+import {Plus,ChevronDown,ChevronRight,Check,Copy,Search,X,BookOpen,Trash2,LoaderCircle,
   Library,MessageSquareText,Maximize2,Minimize2,History,ArrowUp,Layers,FileText,
-  PenLine,Bookmark,CheckCheck,Moon,Sun,UploadCloud,HardDrive,Ellipsis,SquarePen,Download,ArrowLeft,
+  ScanText,PenLine,Bookmark,CheckCheck,UploadCloud,HardDrive,Ellipsis,SquarePen,Download,ArrowLeft,
   WandSparkles,StickyNote,BookMarked,BookmarkCheck} from 'lucide-react'
 import '@fontsource-variable/inter'
 import './style.css'
@@ -10,7 +18,8 @@ import './upgrade.css'
 import {Revision} from './Revision'
 import {addCards,fromEntry} from './revisionData'
 import {CalendarCheck2} from 'lucide-react'
-import {Dashboard,BookForm,Units} from './Library'
+import {Dashboard,Destination,StudyNavigation} from './Home'
+import {BookForm,Units} from './Library'
 import {Rich,Formula,MindMap,Exports} from './Content'
 import {motion,MotionConfig} from 'motion/react'
 import {FolderOpen,GraduationCap,Network,Sigma,LayoutGrid,FolderCog,MessagesSquare} from 'lucide-react'
@@ -18,6 +27,8 @@ import {FileGlyph,Spark,ToolArt,Diagram} from './Art'
 import {Viewer} from './Viewer'
 import {Practice} from './Study'
 import {api,downloadSource,isBrowserMode,pageName,plain,Book,Entry,Source,Part,Ref,Notebook} from './data'
+
+import './theme.css'
 
 const tools=[['summary','Summary'],['cards','Flashcards'],['quiz','Quiz'],['guide','Study guide'],['map','Mind map'],['formulas','Formula sheet']]
 type Modal = {title:string,content:React.ReactNode,wide?:boolean}
@@ -44,13 +55,31 @@ function Editor({title='',body,submit,label}:{title?:string,body?:string,submit:
 }
 
 function App(){
+  const [desk,deskRoute]=useState(deskTab)
+  const clock=useFocus()
+  const [hit,go]=useState<Hit>()
+  useEffect(()=>{
+    if(!hit||hit.book!==book?.id||desk)return
+    if(hit.ref)view(hit.ref)
+    else if(hit.entry){
+      const e=book.entries.find(e=>e.id===hit.entry)
+      if(e)e.parts[0]?.sticky?sticky(e):openEntry(e)
+    }
+    go(undefined)
+  },[hit,desk])
+  async function result(hit:Hit){
+    try{await load(hit.book);navigate(false);go(hit)}catch(e){error(e as Error)}
+  }
+  const [loaded,ready]=useState(false)
   const [books,setBooks]=useState<Book[]>([])
   const [book,setBook]=useState<Notebook>()
+  const [exams,showExams]=useState(location.hash==='#exams')
   const [revising,revise]=useState(location.hash==='#revision')
   function openRevision(){
     close();openMenu('');home(false);revise(true);location.hash='revision'
   }
-  const [library,home]=useState(location.hash==='#library')
+  const [notebooks,setNotebooks]=useState(location.hash==='#notebooks')
+  const [library,home]=useState(!location.hash||location.hash==='#library'||location.hash==='#notebooks')
   const [modelInfo,models]=useState({ai:false,models:[] as string[],model:'',rerank:false})
   const [marks,exam]=useState(0)
   const [folded,fold]=useState<string[]>([])
@@ -59,7 +88,7 @@ function App(){
     revise(false);home(dashboard);openMenu('')
   }
   useEffect(()=>{
-    const route=()=>{home(location.hash==='#library');revise(location.hash==='#revision');close()}
+    const route=()=>{setNotebooks(location.hash==='#notebooks');deskRoute(deskTab());showExams(location.hash==='#exams');home(!location.hash||location.hash==='#library'||location.hash==='#notebooks');revise(location.hash==='#revision');close()}
     window.addEventListener('hashchange',route)
     return ()=>window.removeEventListener('hashchange',route)
   },[])
@@ -73,7 +102,14 @@ function App(){
   const [menu,openMenu]=useState('')
   const [dialogs,setDialogs]=useState<Modal[]>([])
   const [notice,notify]=useState('')
-  const [dark,toggle]=useState(localStorage.theme==='dark')
+
+  const importAfterCreate=useRef(false)
+  useEffect(()=>{
+    if(book&&!library&&importAfterCreate.current){
+      importAfterCreate.current=false
+      addSources()
+    }
+  },[book,library])
   const input=useRef<HTMLInputElement>(null)
   const textarea=useRef<HTMLTextAreaElement>(null)
   const scroller=useRef<HTMLDivElement>(null)
@@ -96,7 +132,31 @@ function App(){
   function scrollEnd(){requestAnimationFrame(()=>{const s=scroller.current;if(s)s.scrollTop=s.scrollHeight})}
   async function load(id?:string,added?:string[]){
     const result=await api<{books:Book[]}&typeof modelInfo>('/books')
+    // Previous releases installed a sample. Keep it accessible if the user worked in it.
+    const visible:Book[]=[]
+    for(const b of result.books){
+      if(b.sample && b.name==='Deep Learning'&&!b.subject&&!b.semester&&b.files===5&&b.notes===2){
+        const example=await api<Notebook>('/books/'+b.id)
+        const review=await api<import('./revisionData').ReviewData>('/books/'+b.id+'/revision')
+        const original=example.entries.length===3 && example.entries.some(e=>e.mode==='Illustrated example') &&
+          example.entries.some(e=>e.title==='RNN vs. LSTM'&&e.parts[0]?.text==='An RNN carries a hidden state through a sequence. An LSTM adds gated memory for longer dependencies. Review the input, forget and output gates before the exam.') &&
+          example.entries.some(e=>e.title==='Neural network basics'&&e.parts[0]?.text===`A neuron combines weighted inputs and a bias, then applies an activation function.
+
+Training cycle
+1. Run a forward pass
+2. Compute the loss
+3. Backpropagate gradients
+4. Update weights`)
+        if(original&&!review.cards.length&&!review.plan.exam&&review.plan.goal===15&&!example.sources.some(s=>s.unit)) continue
+      }
+      visible.push(b)
+    }
+    result.books=visible
     setBooks(result.books);models(result)
+    if(!visible.length){
+      setBook(undefined);setSelected([]);localStorage.removeItem('lastBook')
+      ready(true);navigate(true);return
+    }
     const target=result.books.find(b=>b.id===(id||localStorage.lastBook))||result.books[0]
     const current=await api<Notebook>('/books/'+target.id)
     const ids=current.sources.map(s=>s.id)
@@ -104,7 +164,7 @@ function App(){
     const scope=saved?JSON.parse(saved) as string[]:ids
     const chosen=ids.filter(id=>scope.includes(id)||added?.includes(id))
     localStorage.setItem('scope-'+current.id,JSON.stringify(chosen))
-    setSelected(chosen);setBook(current);localStorage.lastBook=target.id
+    setSelected(chosen);setBook(current);ready(true);localStorage.lastBook=target.id
     if(current.id!==book?.id){
       tab('Chat');ask('');focus(false);fold([]);exam(0)
       if(current.entries.filter(x=>x.kind==='chat').length>1)scrollEnd()
@@ -113,24 +173,36 @@ function App(){
   }
   useEffect(()=>{load().catch(error)},[])
   useEffect(()=>{
-    document.documentElement.dataset.theme=dark?'dark':'light'
-    localStorage.theme=dark?'dark':'light'
-  },[dark])
+    const done=(e:Event)=>toast((e as CustomEvent<string>).detail)
+    window.addEventListener('focus-end',done)
+    return ()=>window.removeEventListener('focus-end',done)
+  },[])
+  useEffect(()=>{localStorage.removeItem('theme')},[])
   useEffect(()=>{
     function dismiss(e:Event){if(!(e.target as Element).closest('.menu-root'))openMenu('')}
-    function escape(e:KeyboardEvent){if(e.key==='Escape')openMenu('')}
+    function escape(e:KeyboardEvent){
+      if(e.key==='Escape')openMenu('')
+      if((e.ctrlKey||e.metaKey)&&e.key.toLowerCase()==='k'&&localStorage.lastBook&&!document.querySelector('dialog[open]')){
+        e.preventDefault();location.hash='find'
+      }
+    }
     document.addEventListener('click',dismiss);document.addEventListener('keydown',escape)
     return ()=>{document.removeEventListener('click',dismiss);document.removeEventListener('keydown',escape)}
   },[])
   function choose(ids:string[]){
     setSelected(ids);localStorage.setItem('scope-'+book!.id,JSON.stringify(ids))
   }
-  function rename(create=false){
+  function rename(create=false,next:Destination="study"){
     show(create?'New notebook':'Notebook details',<BookForm book={create?undefined:book}
       submit={async details=>{
         close()
         try{const res=await api<Book>(create?'/books':base,details,create?'POST':'PATCH')
-          await load(create?res.id:book?.id);if(create)navigate(false)}catch(e){error(e as Error)}
+          await load(create?res.id:book?.id)
+          if(create){
+            importAfterCreate.current=next==='upload'
+            if(next==='revision'||next==='exams')location.hash=next
+            else navigate(false)
+          }}catch(e){error(e as Error)}
       }}/>)
   }
   function confirmDelete(path:string,name:string,message:string){
@@ -148,18 +220,20 @@ function App(){
     }}/>)
   }
   function settings(){
+    if(!book){show('Library settings',<div className="settings"><Backup/></div>);return}
     show('Notebook settings',<div className="settings">
       <h3>{book?.name} {book?.sample?<small>Example notebook</small>:null}</h3>
       <p>Stored locally on this device. {book?.sample?'This notebook contains original example files and an illustrated sample chat. Create a new notebook for your own material.':''}</p>
       <button className="secondary" disabled={work} onClick={()=>rename()}><PenLine/> Edit notebook details</button>
       <h3><HardDrive/> {isBrowserMode()?'In-browser study tools':'On-device study tools'}</h3>
       <p>{isBrowserMode()?'Keyword & phrase retrieval running directly in your browser. Run Folio locally for MiniLM semantic search and Qwen AI.':'MiniLM semantic search'+(modelInfo.rerank?' · Neural reranking enabled':'')+'. Check important claims against the cited slides.'}</p>
-      <label>Answer model <select aria-label="Answer model" disabled={work} defaultValue={modelInfo.model} onChange={async e=>{
+      <Backup/>
+      {!isBrowserMode()&&<><label>Answer model <select aria-label="Answer model" disabled={work} defaultValue={modelInfo.model} onChange={async e=>{
         const name=e.target.value
         close();wait('model')
         try{await api('/model',{name},'PUT');await load();toast('Using '+name)}catch(e){error(e as Error)}finally{wait('')}
       }}>{modelInfo.models.map(name=><option value={name} key={name}>{name==='qwen.gguf'?'Qwen 2.5 · 1.5B':name}</option>)}</select></label>
-      <p>To use a larger local model, put a compatible instruction-tuned GGUF file in the project’s .models folder and refresh Folio.</p>
+      <p>To use a larger local model, put a compatible instruction-tuned GGUF file in the project’s .models folder and refresh Folio.</p></>}
       <button className="delete-link" disabled={work} onClick={()=>confirmDelete(base,'notebook','All files, chats and notes in this notebook will be permanently deleted.')}><Trash2/> Delete notebook</button>
     </div>)
   }
@@ -177,7 +251,15 @@ function App(){
     for(const [i,f] of list.entries()){
       uploading(list.slice(i).map(f=>f.name))
       const fd=new FormData();fd.append('file',f)
-      try{const {id}=await api<{id:string}>(base+'/sources',fd);added.push(id)}
+      try{
+        const {id,gaps}=await api<{id:string,gaps?:number[]}>(base+'/sources',fd)
+        added.push(id)
+        if(gaps?.length){
+          const {recognizePages}=await import('./ocr')
+          const count=await recognizePages(id,gaps,status=>uploading([status]),f)
+          if(count<gaps.length)failures.push(f.name+' — '+(gaps.length-count)+' pages still have no readable text.')
+        }
+      }
       catch(e){failures.push(f.name+' — '+(e as Error).message)}
     }
     uploading([])
@@ -185,9 +267,26 @@ function App(){
     if(failures.length)show('Import issue',<div className="reading">{failures.join('\n\n')}</div>)
     else toast(added.length===1?'Source ready':added.length+' sources ready')
   }
+  async function retryOCR(source:Source){
+    openMenu('');wait('ocr')
+    try{
+      const {recognizePages}=await import('./ocr')
+      const count=await recognizePages(source.id,source.gaps,status=>uploading([status]))
+      toast('OCR found text on '+count+' of '+source.gaps.length+' pages.')
+    }catch(e){error(e as Error)}
+    finally{
+      uploading([]);wait('')
+      await load(book?.id).catch(error)
+    }
+  }
   function view(ref:Ref){
     const source=sources.find(x=>x.id===ref.source)
-    if(source)show(source.name,<Viewer source={source} location={ref}/>,true,true)
+    if(source)show(source.name,<Viewer refresh={()=>load(book!.id)} bid={book!.id} source={source} location={ref} annotations={entries.filter(e=>e.mode==='Annotation'&&e.scope.includes(source.id))} save={async (ref,text)=>{
+      const item=await api<Entry>(base+'/notes',{title:(source.name+' · '+pageName(source)+' '+ref.n).slice(0,160),text,ref})
+      await load(book?.id)
+      toast('Annotation saved in Studio')
+      return item
+    }}/>,true,true)
   }
   function citation(part:Part,num?:number){
     const r=part.ref,s=sources.find(x=>x.id===r?.source)
@@ -204,6 +303,14 @@ function App(){
       </div>
       {demo&&i===0&&<button className="figure" aria-label="Enlarge CNN diagram" onClick={()=>show('How a CNN works',<Diagram/>,true,true)}><Diagram/><Maximize2/></button>}
     </React.Fragment>)}</div>
+  }
+  function sticky(item?:Entry){
+    show(item?'Edit sticky note':'New sticky note',<StickyEditor item={item}
+      save={async (text,color)=>{
+        await api(base+'/notes',{title:text.split('\n')[0].slice(0,100),text,sticky:color,entry:item?.id})
+        await load(book?.id);close();toast('Sticky note saved')
+      }}
+      remove={()=>item&&confirmDelete('/entries/'+item.id,'sticky note','Remove this sticky note from Studio?')}/>)
   }
   function noteEditor(e?:Entry){
     show(e?'Edit note':'New note',<Editor title={e?.title} body={e?.parts[0]?.text||''} label="Save note" submit={async(title,text)=>{
@@ -256,15 +363,21 @@ function App(){
   function search(){
     show('Search sources',<SearchBox run={q=>api<Part[]>(base+'/study/search',{question:q,sources:selected})} cite={citation}/>)
   }
-  if(!book)return <div className="loading">{notice||<><LoaderCircle className="spin"/> Opening Folio…</>}</div>
+  const active=!book?'library':desk?'planner':exams?'exams':revising?'revision':notebooks?'notebooks':library?'library':'study'
+  const navigation=<StudyNavigation dialog={modal?.title} active={active} empty={!book} busy={work} create={next=>rename(true,next)} settings={settings}/>
+  if(loaded&&!book)return <div className="app has-rail"><BackgroundSync/>{navigation}
+    <Dashboard books={[]} open={()=>rename(true)} create={next=>rename(true,next)} read={()=>{}} settings={settings}/>
+    {modal&&<Dialog key={modal.title} modal={modal} close={close}/>}
+    {notice&&<div role="status" className="toast">{notice}</div>}
+  </div>
+  if(!book)return <div className="loading">{notice?<button onClick={()=>location.reload()}>{notice} Retry</button>:<><LoaderCircle className="spin"/> Opening Folio…</>}</div>
   const groups=[...new Set(sources.map(s=>s.unit))]
   const all=selected.length===sources.length&&!!selected.length
   const count=selected.length+' source'+(selected.length===1?'':'s')
   const menuToggle=(id:string)=>openMenu(menu===id?'':id)
-  return <div className="app">
+  return <div className="app has-rail"><BackgroundSync/>{navigation}
     <input type="file" hidden multiple accept={isBrowserMode()?'.pptx,.pdf,.txt,.md':'.ppt,.pptx,.pdf'} ref={input} onChange={e=>{upload(Array.from(e.target.files||[]));e.target.value=''}}/>
-    <header className="top">
-      <button className="brand" title="Notebook dashboard" disabled={work} onClick={()=>navigate(true)}><img src="/folio.svg" alt=""/>Folio</button><i/>
+    {!library&&<header className="top">
       <button className="library-link" disabled={work} onClick={()=>navigate(true)} title="Library"><LayoutGrid/><span>Library</span></button>
       {!library&&<ChevronRight className="crumb"/>}
       {!library&&<div className="menu-root switcher">
@@ -276,14 +389,12 @@ function App(){
         </div>}
       </div>}
       <div className="space"/>
-      {!revising&&<button className="rev-nav" disabled={work} title="Daily revision" onClick={openRevision}><CalendarCheck2/><span>Revision</span></button>}
-      <div className="saved"><CheckCheck/>{work?'Working…':'Saved locally'}</div>
-      <button className="icon" onClick={()=>toggle(!dark)} title={dark?'Light mode':'Dark mode'}>{dark?<Sun/>:<Moon/>}</button>
-      <button className="icon" onClick={settings} title="Notebook settings"><Settings2/></button>
-      <button className="avatar" title="Your notebooks" onClick={()=>show('Your notebooks',<div className="list">{books.map(b=><button key={b.id} onClick={()=>{close();load(b.id).catch(error)}}><BookOpen/>{b.name}{b.sample?' · Example':''}</button>)}<button onClick={()=>rename(true)}><Plus/>New notebook</button></div>)} disabled={work}>S</button>
-    </header>
-    {revising?<Revision key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} notice={toast}/>:library?<Dashboard books={books} current={books.find(b=>b.id===book.id)!} open={id=>{load(id).then(()=>navigate(false)).catch(error)}} create={()=>rename(true)}/>:<>
-    <nav>{['Sources','Chat','Studio'].map(x=><button key={x} onClick={()=>tab(x)} className={mobile===x?'active':''}>{x}</button>)}</nav>
+      <div className="saved"><CheckCheck/>{work?'Working…':isBrowserMode()?'Browser storage':'Saved locally'}</div>
+      <button className="avatar" title="Your notebooks" onClick={()=>show('Your notebooks',<div className="list">{books.map(b=><button key={b.id} onClick={()=>{close();load(b.id).catch(error)}}><BookOpen/>{b.name}{b.sample?' · Example':''}</button>)}<button onClick={()=>rename(true)}><Plus/>New notebook</button></div>)} disabled={work}><Library/></button>
+    </header>}
+    {clock.clock.end>0&&desk!=='focus'&&<button className="mini-clock" onClick={()=>location.hash='focus'}>{clock.label} · {clock.display}</button>}
+    {desk?<Desk key={book.id} timer={clock} tab={desk} book={book} books={books} open={result} edit={sticky}/>:exams?<Exams key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} refresh={()=>load(book.id)}/>:revising?<Revision key={book.id} book={book} selected={selected} view={view} back={()=>navigate(false)} notice={toast}/>:library?<Dashboard key={book.id} books={books} current={book} settings={settings} read={s=>view({source:s.id,n:1,field:'text'})} open={id=>{load(id).then(()=>navigate(false)).catch(error)}} create={()=>rename(true)}/>:<>
+    <SlidingNav className="workspace-tabs" label="Workspace sections" active={mobile}>{['Sources','Chat','Studio'].map(x=><button key={x} onClick={()=>tab(x)} aria-current={mobile===x?'page':undefined}>{x}</button>)}</SlidingNav>
     <main className={focused?'focused':''}>
       <section className={'panel sources '+(mobile==='Sources'?'visible':'')} onDragOver={e=>e.preventDefault()} onDrop={e=>{e.preventDefault();upload(Array.from(e.dataTransfer.files))}}>
         <header><Library/><h2>Sources</h2>
@@ -310,6 +421,7 @@ function App(){
               <div className="menu-root">
                 <button className="icon more" title={'Options for '+s.name} onClick={()=>menuToggle(s.id)}><Ellipsis/></button>
                 {menu===s.id&&<div className="menu source-menu"><a href={'/api/sources/'+s.id+'/original'} download onClick={e=>{if(isBrowserMode()){e.preventDefault();downloadSource(s.id)}}}> <Download/>Download</a>
+                {s.preview==='pdf'&&s.gaps.length>0&&<button disabled={work} onClick={()=>retryOCR(s)}><ScanText/>Retry OCR</button>}
                 <button disabled={work} onClick={()=>confirmDelete('/sources/'+s.id,'source',s.name+' and all answers, study materials and revision cards using this source will be deleted.')}><Trash2/>Delete source</button></div>}
               </div>
               <input type="checkbox" disabled={work} checked={selected.includes(s.id)} aria-label={'Include '+s.name} onChange={()=>choose(selected.includes(s.id)?selected.filter(x=>x!==s.id):[...selected,s.id])}/>
@@ -376,9 +488,12 @@ function App(){
           <div className="tools">{tools.map(([id,name])=><motion.button whileHover={{y:-2}} whileTap={{scale:.97}} key={id} disabled={!selected.length||work} className={id} onClick={()=>study(id)}>
             {busy===id?<LoaderCircle className="spin art"/>:id==='map'?<Network className="art"/>:id==='formulas'?<Sigma className="art"/>:<ToolArt id={id}/>}<span>{busy===id?'Creating…':name}</span>
           </motion.button>)}</div>
+          <div className="notes-head"><button onClick={()=>location.hash='board'}><h3>Sticky notes</h3><ChevronRight/></button><button className="icon" title="New sticky note" onClick={()=>sticky()}><Plus/></button></div>
+          <div className="stickies">{notes.filter(e=>e.parts[0]?.sticky).map(e=>
+            <button key={e.id} style={{background:paper(e.parts[0].sticky)}} onClick={()=>sticky(e)}>{e.parts[0].text}</button>)}</div>
           <div className="notes-head"><h3>Notes</h3><button className="icon" title="New note" onClick={()=>noteEditor()}><Plus/></button></div>
           {!notes.length&&<div className="empty">Save answers, create notes or generate study materials here.</div>}
-          {notes.map(e=><button key={e.id} className="note" onClick={()=>openEntry(e)}>
+          {notes.filter(e=>!e.parts[0]?.sticky).map(e=><button key={e.id} className="note" onClick={()=>openEntry(e)}>
             <span className="note-icon">{e.kind==='note'?<StickyNote/>:<BookMarked/>}</span>
             <span><b>{e.title}</b><small>{new Date(e.created*1000).toLocaleDateString('en-US',{month:'short',day:'numeric',year:'numeric'})}</small></span>
             <ChevronRight/></button>)}

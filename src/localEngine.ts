@@ -1,6 +1,8 @@
+import {openDB} from 'idb'
+import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import type {Book, Entry, Notebook, Page, Part, Ref, Source} from './data'
 import type {Card, Draft, Grade, ReviewData} from './revisionData'
-import {makeSlideBoxes, parseBrowserFile} from './browserParser'
+import {parseBrowserFile} from './browserParser'
 
 const STORAGE_KEY = 'folio-browser-db-v1'
 const DAY = 86400
@@ -23,6 +25,7 @@ type ReviewLog = {id: number, book: string, card: string, at: number, prev: stri
 type StoredPlan = {goal: number, exam: string | null}
 
 type Store = {
+  desks?:Record<string,Record<string,unknown>>
   books: StoredBook[]
   sources: StoredSource[]
   entries: StoredEntry[]
@@ -33,7 +36,10 @@ type Store = {
   model: string
 }
 
-const uploadedBlobs = new Map<string, File>()
+const database = () => openDB('folio', 1, {upgrade(db){db.createObjectStore('library')}})
+export async function originalFile(id:string):Promise<File|undefined>{
+  return (await database()).get('library','file:'+id)
+}
 
 function uid(): string {
   const bytes = new Uint8Array(16)
@@ -56,132 +62,69 @@ function dayDiff(dateStr: string, ts: number): number {
   return Math.round((target.getTime() - cur.getTime()) / (DAY * 1000))
 }
 
-function seedStore(): Store {
-  const bid = uid()
-  const decks: Record<string, Array<[string, string]>> = {
-    'Neural Networks.pptx': [
-      ['Unit 1 · Neural networks', 'A neural network learns a mapping from inputs to outputs. Layers of neurons combine weighted inputs, add a bias and apply an activation function.'],
-      ['Activation functions', 'ReLU returns the larger of zero and its input. A sigmoid maps a real value to a number between zero and one.'],
-      ['Backpropagation', 'Backpropagation applies the chain rule to compute the gradient of the loss with respect to each weight. Gradient descent then adjusts the weights to reduce loss.'],
-      ['Training and validation', 'Overfitting occurs when training accuracy improves while validation accuracy declines. Dropout randomly disables some activations during training to reduce overfitting.'],
-    ],
-    'CNN Architecture.pptx': [
-      ['How a CNN works', 'A convolutional neural network (CNN) learns to recognize images by extracting features in stages, from simple edges to complex shapes and objects.'],
-      ['Convolution', 'Filters scan the input image to detect patterns like edges and textures. Each filter produces a feature map.'],
-      ['Pooling', 'Pooling reduces the size of feature maps while keeping the strongest signals. Max pooling selects the largest value in each window.'],
-      ['Classification', 'Fully connected layers use the extracted features to predict a class label. A softmax layer converts scores into class probabilities.'],
-      ['Weight sharing', 'The same filter weights are reused across the image. This reduces the number of learned parameters compared with a fully connected layer.'],
-    ],
-    'RNN & LSTM.pptx': [
-      ['Recurrent neural networks', 'An RNN processes a sequence one step at a time. A hidden state carries information from earlier inputs to the current step.'],
-      ['Vanishing gradients', 'During backpropagation through time, repeated multiplication by small derivatives can make gradients shrink. This makes it difficult for an RNN to learn long-range dependencies.'],
-      ['Long short-term memory', 'LSTM is a recurrent architecture that uses a cell state and gates to remember information over long sequences. The cell state can provide a path for gradients to flow across many steps.'],
-      ['LSTM gates', 'The forget gate controls what information is retained. The input gate controls new information written to memory. The output gate controls what is exposed as the hidden state.'],
-    ],
-    'Transformers.pdf': [
-      ['Self-attention', 'Transformers use self-attention to relate tokens in a sequence. Each token combines information from other tokens using attention weights.'],
-      ['Queries, keys and values', 'A query is compared with keys to compute attention scores. Softmax converts the scaled scores into weights for combining the values.'],
-      ['Positional encoding', 'Positional encodings provide information about the order of tokens. Unlike a recurrent network, a Transformer can process input positions in parallel during training.'],
-    ],
-    'Previous Year Questions.pdf': [
-      ['Practice paper A', '1. Explain CNN architecture with an example. (10 marks)\n2. Describe the role of LSTM gates. (5 marks)\n3. Define overfitting. (2 marks)'],
-      ['Practice paper B', '1. Compare RNN and LSTM. (5 marks)\n2. Explain the role of pooling in a CNN. (5 marks)\n3. Describe self-attention in a Transformer. (10 marks)'],
-    ],
-  }
-
-  const sources: StoredSource[] = []
-  const sourceIds: string[] = []
-  for (const [name, items] of Object.entries(decks)) {
-    const sid = uid()
-    sourceIds.push(sid)
-    const isPdf = name.endsWith('.pdf')
-    const pages: Page[] = items.map(([title, body], idx) => {
-      const label = isPdf ? `TRANSFORMERS / ${String(idx + 1).padStart(2, '0')}` : `DEEP LEARNING     /     ${String(idx + 1).padStart(2, '0')}`
-      return {
-        title,
-        text: `${title}\n${body}`,
-        notes: title === 'LSTM gates' ? 'A forget gate value near zero removes most of the corresponding old memory.' : '',
-        boxes: makeSlideBoxes(title, body, isPdf ? `PAGE ${String(idx + 1).padStart(2, '0')}` : label),
-        ratio: isPdf ? 1.25 : 13.333 / 7.5,
-        background: '#FFFFFF',
-      }
-    })
-    sources.push({
-      id: sid,
-      book: bid,
-      name,
-      count: pages.length,
-      gaps: [],
-      preview: isPdf ? 'pdf' : 'pptx',
-      unit: '',
-      pages,
-    })
-  }
-
-  const t = nowSec()
-  const cnnParts: Part[] = decks['CNN Architecture.pptx'].slice(0, 4).map(([title, text], i) => ({
-    text: text.split('. ')[0].replace(/\.$/, '') + '.',
-    heading: i ? title : '',
-    ref: {source: sourceIds[1], n: i + 1, field: 'text'},
-  }))
-
-  const entries: StoredEntry[] = [
-    {
-      id: uid(),
-      book: bid,
-      kind: 'chat',
-      title: 'How does a CNN work?',
-      parts: cnnParts,
-      scope: sourceIds,
-      mode: 'Illustrated example',
-      created: t - 120,
-    },
-    {
-      id: uid(),
-      book: bid,
-      kind: 'note',
-      title: 'RNN vs. LSTM',
-      parts: [{text: 'An RNN carries a hidden state through a sequence. An LSTM adds gated memory for longer dependencies. Review the input, forget and output gates before the exam.'}],
-      scope: [],
-      mode: '',
-      created: t - 60,
-    },
-    {
-      id: uid(),
-      book: bid,
-      kind: 'note',
-      title: 'Neural network basics',
-      parts: [{text: 'A neuron combines weighted inputs and a bias, then applies an activation function.\n\nTraining cycle\n1. Run a forward pass\n2. Compute the loss\n3. Backpropagate gradients\n4. Update weights'}],
-      scope: [],
-      mode: '',
-      created: t,
-    },
-  ]
-
-  return {
-    books: [{id: bid, name: 'Deep Learning', sample: 1, subject: '', semester: ''}],
-    sources,
-    entries,
-    plans: {},
-    cards: [],
-    logs: [],
-    nextLogId: 1,
-    model: 'In-browser retrieval',
-  }
+function emptyStore():Store{
+  return {books:[],sources:[],entries:[],plans:{},cards:[],logs:[],nextLogId:1,model:'In-browser retrieval'}
 }
 
-function loadStore(): Store {
-  try {
-    const raw = localStorage.getItem(STORAGE_KEY)
-    if (raw) return JSON.parse(raw) as Store
-  } catch { /* re-seed on corrupt storage */ }
-  const initial = seedStore()
-  saveStore(initial)
+async function loadStore():Promise<Store>{
+  const saved = await (await database()).get('library','data')
+  if(saved){
+    if(!await libraryRevision())await persist(saved)
+    return saved
+  }
+  const legacy = localStorage.getItem(STORAGE_KEY)
+  const initial = legacy ? JSON.parse(legacy) : emptyStore()
+  await persist(initial)
+  if(legacy) localStorage.removeItem(STORAGE_KEY)
   return initial
 }
 
-function saveStore(s: Store): void {
-  localStorage.setItem(STORAGE_KEY, JSON.stringify(s))
+async function persist(s:Store, files:Map<string,File>=new Map(), removed:string[]=[],replace=false){
+  const tx=(await database()).transaction('library','readwrite')
+  if(replace) await tx.store.clear()
+  for(const id of removed) await tx.store.delete('file:'+id)
+  for(const [id,file] of files) await tx.store.put(file,'file:'+id)
+  await tx.store.put(s,'data')
+  const revision=uid()
+  await tx.store.put(revision,'revision')
+  await tx.done
+  window.dispatchEvent(new Event('folio-saved'))
+  return revision
+}
+
+export async function libraryRevision():Promise<string>{
+  return (await database()).get('library','revision')
+}
+
+export function backupLibrary(){
+  return navigator.locks.request('folio-library',async()=>{
+    const data=await loadStore()
+    const entries:Record<string,Uint8Array>={}
+    for(const source of data.sources){
+      const file=await originalFile(source.id)
+      if(file) entries['files/'+source.id]=new Uint8Array(await file.arrayBuffer())
+    }
+    entries['folio.json']=strToU8(JSON.stringify({version:1,data,originals:Object.keys(entries).filter(k=>k.startsWith('files/'))}))
+    return new Blob([new Uint8Array(zipSync(entries,{level:0}))],{type:'application/zip'})
+  })
+}
+
+export async function restoreLibrary(archive:File,expected?:string){
+  const entries=unzipSync(new Uint8Array(await archive.arrayBuffer()))
+  const {version,data,originals}=JSON.parse(strFromU8(entries['folio.json']))
+  if(version!==1 || !Array.isArray(originals) || originals.some(k=>!entries[k]) || !data?.books || !data.plans ||
+     ![data.books,data.entries,data.sources,data.cards,data.logs].every(Array.isArray) ||
+     !data.sources.every((s:StoredSource)=>Array.isArray(s.pages)&&s.pages.length===s.count))
+    throw Error('Invalid Folio backup.')
+  const files=new Map<string,File>()
+  for(const source of data.sources){
+    const bytes=entries['files/'+source.id]
+    if(bytes) files.set(source.id,new File([new Uint8Array(bytes)],source.name))
+  }
+  return navigator.locks.request('folio-library',async()=>{
+    if(expected!==undefined&&await libraryRevision()!==expected)throw Error('Library changed during restore.')
+    return persist(data,files,[],true)
+  })
 }
 
 function terms(text: string): Set<string> {
@@ -395,8 +338,12 @@ function err(detail: string): never {
   throw new Error(detail)
 }
 
-export async function localRequest<T>(url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
-  const s = loadStore()
+export async function localRequest<T>(url:string,body?:unknown,method=body?'POST':'GET'):Promise<T>{
+  return await navigator.locks.request('folio-library',()=>requestLocked<T>(url,body,method))
+}
+
+async function requestLocked<T>(url: string, body?: unknown, method = body ? 'POST' : 'GET'): Promise<T> {
+  const s = await loadStore()
   const path = url.split('?')[0]
 
   if (path === '/books' && method === 'GET') {
@@ -419,12 +366,26 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       subject: (d.subject || '').trim(),
       semester: (d.semester || '').trim(),
     })
-    saveStore(s)
+    await persist(s)
     return {id} as T
   }
 
   if (path === '/model' && method === 'PUT') {
     return undefined as T
+  }
+
+  const desk=path.match(/^\/books\/([^/]+)\/desk$/)
+  if(desk){
+    const bid=desk[1]
+    if(!s.books.some(b=>b.id===bid))err('Notebook no longer exists.')
+    const desks=s.desks??={}
+    const values=desks[bid]??={}
+    if(method==='GET')return values as T
+    if(method==='PUT'){
+      Object.assign(values,body)
+      await persist(s)
+      return {saved:true} as T
+    }
   }
 
   let m = path.match(/^\/books\/([^/]+)$/)
@@ -442,20 +403,19 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       book.name = (d.name || '').trim() || 'Untitled'
       book.subject = (d.subject || '').trim()
       book.semester = (d.semester || '').trim()
-      saveStore(s)
+      await persist(s)
       return undefined as T
     }
     if (method === 'DELETE') {
+      const removed=s.sources.filter(x=>x.book===bid).map(x=>x.id)
       s.books = s.books.filter(b => b.id !== bid)
       s.sources = s.sources.filter(src => src.book !== bid)
       s.entries = s.entries.filter(e => e.book !== bid)
       s.cards = s.cards.filter(c => c.book !== bid)
       s.logs = s.logs.filter(l => l.book !== bid)
       delete s.plans[bid]
-      if (!s.books.length) {
-        s.books.push({id: uid(), name: 'My notebook', sample: 0, subject: '', semester: ''})
-      }
-      saveStore(s)
+      if(s.desks)delete s.desks[bid]
+      await persist(s,new Map(),removed)
       return undefined as T
     }
   }
@@ -467,17 +427,33 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
     if (!src) err('This item no longer exists.')
     if (method === 'PATCH') {
       src.unit = String(((body || {}) as {unit?: string}).unit || '').trim()
-      saveStore(s)
+      await persist(s)
       return undefined as T
     }
     if (method === 'DELETE') {
       s.entries = s.entries.filter(e => !(e.book === src.book && e.scope.includes(sid)))
       s.sources = s.sources.filter(x => x.id !== sid)
+      if(s.desks?.[src.book])delete s.desks[src.book]['reading-'+sid]
       s.cards = s.cards.filter(c => c.source !== sid)
-      uploadedBlobs.delete(sid)
-      saveStore(s)
+      s.logs=s.logs.filter(l=>s.cards.some(c=>c.id===l.card))
+      await persist(s,new Map(),[sid])
       return undefined as T
     }
+  }
+
+  m=path.match(/^\/sources\/([^/]+)\/ocr$/)
+  if(m&&method==='POST'){
+    const src=s.sources.find(x=>x.id===m![1])
+    const {n,text,replace}=body as {n:number,text:string,replace:boolean}
+    const page=src?.pages[n-1]
+    if(!src||src.preview!=='pdf'||!page||!text.trim()||text.length>80000)err('Invalid PDF page or OCR text.')
+    if(page.text.trim()&&!replace)err('Page already has text.')
+    page.text=text.trim()
+    page.title=page.text.split('\n')[0].slice(0,120)
+    page.ocr=true
+    src.gaps=src.gaps.filter(value=>value!==n)
+    await persist(s)
+    return {saved:true} as T
   }
 
   m = path.match(/^\/sources\/([^/]+)\/outline$/)
@@ -520,9 +496,8 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       pages: parsed.pages,
     })
     book.sample = 0
-    uploadedBlobs.set(sid, file)
-    saveStore(s)
-    return {id: sid} as T
+    await persist(s,new Map([[sid,file]]))
+    return {id: sid,gaps:parsed.preview==="pdf"?gaps:[]} as T
   }
 
   m = path.match(/^\/books\/([^/]+)\/study\/([^/]+)$/)
@@ -643,31 +618,43 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
     if (!parts.length) err("There isn't enough readable text for this tool. Select another source.")
     const created: StoredEntry = {id: uid(), book: bid, kind: action, title, parts, scope, mode, created: nowSec()}
     s.entries.push(created)
-    saveStore(s)
+    await persist(s)
     const {book: _b, ...publicEntry} = created
     return publicEntry as T
+  }
+
+  m = path.match(/^\/books\/([^/]+)\/reading$/)
+  if(m && method==='POST'){
+    const ids=(body as {sources:string[]}).sources
+    return s.sources.filter(x=>x.book===m![1] && ids.includes(x.id)).flatMap(x=>
+      x.pages.map(({title,text,notes},i)=>({source:x.id,n:i+1,title,text,notes}))) as T
   }
 
   m = path.match(/^\/books\/([^/]+)\/notes$/)
   if (m && method === 'POST') {
     const bid = m[1]
     if (!s.books.some(b => b.id === bid)) err('This item no longer exists.')
-    const req = (body || {}) as {title: string, text?: string, entry?: string}
+    const req = (body || {}) as {title: string, text?: string, entry?: string, ref?:Ref, sticky?:string}
     let created: StoredEntry
-    if (req.entry) {
+    if(req.ref){
+      const ref=req.ref
+      const page=s.sources.find(x=>x.book===bid&&x.id===ref.source)?.pages[ref.n-1]
+      if(!ref.quote || !page || !['notes','text'].includes(ref.field) || !page[ref.field as 'notes'|'text'].includes(ref.quote)) err('Select text from this page.')
+      created={id:uid(),book:bid,kind:'note',title:req.title,parts:[{text:req.text||'',ref}],scope:[ref.source],mode:'Annotation',created:nowSec()}
+    }else if (req.entry) {
       const old = s.entries.find(e => e.id === req.entry && e.book === bid)
       if (!old) err('This item no longer exists.')
       if (old.kind !== 'note') {
         created = {id: uid(), book: bid, kind: 'note', title: req.title, parts: old.parts, scope: old.scope, mode: 'Saved answer', created: nowSec()}
       } else {
         s.entries = s.entries.filter(e => e.id !== req.entry)
-        created = {id: req.entry, book: bid, kind: 'note', title: req.title, parts: [{text: req.text || ''}], scope: [], mode: '', created: nowSec()}
+        created = {id: req.entry, book: bid, kind: 'note', title: req.title, parts: [{text: req.text || '',sticky:req.sticky}], scope: [], mode: '', created: nowSec()}
       }
     } else {
-      created = {id: uid(), book: bid, kind: 'note', title: req.title, parts: [{text: req.text || ''}], scope: [], mode: '', created: nowSec()}
+      created = {id: uid(), book: bid, kind: 'note', title: req.title, parts: [{text: req.text || '',sticky:req.sticky}], scope: [], mode: '', created: nowSec()}
     }
     s.entries.push(created)
-    saveStore(s)
+    await persist(s)
     const {book: _b, ...publicEntry} = created
     return publicEntry as T
   }
@@ -675,7 +662,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
   m = path.match(/^\/entries\/([^/]+)$/)
   if (m && method === 'DELETE') {
     s.entries = s.entries.filter(e => e.id !== m![1])
-    saveStore(s)
+    await persist(s)
     return undefined as T
   }
 
@@ -693,7 +680,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
     if (!s.books.some(b => b.id === bid)) err('This item no longer exists.')
     const req = (body || {}) as {goal?: number, exam?: string | null}
     s.plans[bid] = {goal: Math.max(1, Math.min(200, Number(req.goal) || 15)), exam: req.exam || null}
-    saveStore(s)
+    await persist(s)
     return reviewStatus(s, bid, nowSec()) as T
   }
 
@@ -742,7 +729,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       })
       added++
     }
-    saveStore(s)
+    await persist(s)
     return {added} as T
   }
 
@@ -754,7 +741,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
     if (method === 'DELETE') {
       s.cards = s.cards.filter(c => c.id !== cid)
       s.logs = s.logs.filter(l => l.card !== cid)
-      saveStore(s)
+      await persist(s)
       return reviewStatus(s, bid, nowSec()) as T
     }
     const req = (body || {}) as {version: number, paused?: boolean, content?: Draft}
@@ -766,7 +753,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       card.topic = (req.content.topic || '').trim()
     }
     card.version += 1
-    saveStore(s)
+    await persist(s)
     return reviewStatus(s, bid, nowSec()) as T
   }
 
@@ -786,7 +773,7 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
     Object.assign(card, scheduleCard(card, req.grade, t, plan.exam))
     card.version += 1
     s.logs.push({id: s.nextLogId++, book: bid, card: cid, at: t, prev})
-    saveStore(s)
+    await persist(s)
     return reviewStatus(s, bid, t) as T
   }
 
@@ -801,18 +788,18 @@ export async function localRequest<T>(url: string, body?: unknown, method = body
       card.version += 1
     }
     s.logs = s.logs.filter(l => l.id !== last.id)
-    saveStore(s)
+    await persist(s)
     return reviewStatus(s, bid, nowSec()) as T
   }
 
   err('Not found')
 }
 
-export function downloadLocalSource(sid: string): void {
-  const s = loadStore()
+export async function downloadLocalSource(sid: string) {
+  const s = await loadStore()
   const src = s.sources.find(x => x.id === sid)
   if (!src) return
-  const original = uploadedBlobs.get(sid)
+  const original = await originalFile(sid)
   const blob = original || new Blob(
     [src.pages.map((p, i) => `# ${src.name} — Page ${i + 1}: ${p.title}\n\n${p.text}${p.notes ? `\n\nNotes: ${p.notes}` : ''}`).join('\n\n---\n\n')],
     {type: 'text/plain;charset=utf-8'}
