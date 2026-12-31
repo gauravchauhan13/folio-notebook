@@ -53,7 +53,11 @@ The whiteboard was explicitly excluded.
 
 ## Deployment
 
-- [ ] Activate and verify Google sign-in and cloud services using [CLOUD.md](CLOUD.md). Register the production origin, configure the OAuth web client, verify credentials, define account access to existing local libraries and test sign-in and sign-out on the deployed domain. A deployment reminder is scheduled.
+- [x] Publish the redesigned Account panel and in-app library backup controls to [production](https://folio-notebook-pi.vercel.app/).
+- [x] Verify that Google and GitHub buttons reach their respective provider pages from production.
+- [x] Simulate Drive upload failure, retry and restore in a fresh browser session with `npm.cmd run test:cloud`.
+- [ ] Confirm completed Google and GitHub sign-ins with real accounts.
+- [ ] Verify live Drive backup and recovery, private cloud sync and study-room access with disposable notebooks. See [cloud checks](CLOUD.md).
 - [ ] Verify the hosted site with a fresh browser profile and test export, recovery and data retention.
 
 ## Verification

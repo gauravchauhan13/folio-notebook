@@ -118,27 +118,33 @@ try{
   assert.equal(blobs.size,2)
   await second.getByRole('button',{name:'Sign out',exact:true}).click()
   await second.locator('.exit-choices').getByText('Cancel',{exact:true}).click()
-  await second.route('https://accounts.google.com/gsi/client',r=>r.fulfill({
-    contentType:'application/javascript',
-    body:"window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture',scope:c.scope,expires_in:3600})})}}}"
-  }))
-  let attempts=0,metadata
-  await second.route('https://www.googleapis.com/**',async r=>{
-    const req=r.request(),path=new URL(req.url()).pathname
-    if(path.endsWith('/about'))return r.fulfill({json:{user:{emailAddress:'drive@example.test'}}})
-    if(req.method()==='GET')return r.fulfill({json:{files:[]}})
-    if(req.method()==='PUT'){
-      if(++attempts===1)return r.fulfill({status:403,json:{error:{message:'Backup rejected'}}})
-      const data=req.postDataBuffer()
-      assert.equal(data.subarray(0,2).toString(),'PK')
-      return r.fulfill({json:{id:'backup',size:String(data.length),modifiedTime:new Date().toISOString(),appProperties:metadata.appProperties}})
-    }
-    if(path.startsWith('/upload/')){
-      metadata=req.postDataJSON()
-      return r.fulfill({headers:{location:'https://www.googleapis.com/upload/session','access-control-expose-headers':'Location'}})
-    }
-    return r.fulfill({json:{id:'folder'}})
-  })
+  let attempts=0,metadata,saved,driveZip
+  async function mockDrive(page){
+    await page.route('https://accounts.google.com/gsi/client',r=>r.fulfill({
+      contentType:'application/javascript',
+      body:"window.google={accounts:{oauth2:{initTokenClient:c=>({requestAccessToken:()=>c.callback({access_token:'fixture',scope:c.scope,expires_in:3600})})}}}"
+    }))
+    await page.route('https://www.googleapis.com/**',async r=>{
+      const req=r.request(),path=new URL(req.url()).pathname
+      if(path.endsWith('/about'))return r.fulfill({json:{user:{emailAddress:'drive@example.test'}}})
+      if(path.endsWith('/files/backup'))return r.fulfill({contentType:'application/zip',body:driveZip})
+      if(req.method()==='GET')return r.fulfill({json:{files:saved?[saved]:[]}})
+      if(req.method()==='PUT'){
+        if(++attempts===1)return r.fulfill({status:403,json:{error:{message:'Backup rejected'}}})
+        const data=req.postDataBuffer()
+        assert.equal(data.subarray(0,2).toString(),'PK')
+        driveZip=data
+        saved={id:'backup',size:String(data.length),modifiedTime:new Date().toISOString(),appProperties:metadata.appProperties}
+        return r.fulfill({json:saved})
+      }
+      if(path.startsWith('/upload/')){
+        metadata=req.postDataJSON()
+        return r.fulfill({headers:{location:'https://www.googleapis.com/upload/session','access-control-expose-headers':'Location'}})
+      }
+      return r.fulfill({json:{id:'folder'}})
+    })
+  }
+  await mockDrive(second)
   if(!await second.getByText('Connect Google Drive',{exact:true}).isVisible())await second.getByText('Google Drive',{exact:true}).click()
   await second.getByText('Connect Google Drive',{exact:true}).click()
   await second.getByText('Choose Google account').click()
@@ -150,6 +156,16 @@ try{
   await sync.click()
   await second.getByText('Sign in with Google').waitFor()
   assert.equal(attempts,2)
+  const third=await device()
+  await mockDrive(third)
+  await account(third)
+  await third.getByText('Google Drive',{exact:true}).click()
+  await third.getByText('Connect Google Drive',{exact:true}).click()
+  await third.getByText('Choose Google account').click()
+  await third.getByText('Restore from Drive',{exact:true}).click()
+  await third.getByText('Open Library A').waitFor()
+  await third.close()
+  console.log('Simulated Drive upload retry and restore in a fresh browser passed.')
   await second.getByText('Sign in with email').click()
   await second.getByLabel('Email address').fill('student@example.test')
   await second.getByText('Send sign-in link').click()
