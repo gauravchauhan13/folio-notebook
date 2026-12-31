@@ -432,6 +432,12 @@ def reading(bid: str, body: Study):
         return result
 
 
+def study_rows(c, bid, sources):
+    return c.execute("""select ch.*,p.title,s.name,s.unit from chunks ch join pages p using(source,n)
+                        join sources s on s.id=ch.source where s.book=? and
+                        ch.source in (select value from json_each(?)) order by s.rowid,ch.n,ch.rowid""",
+                         (bid,json.dumps(sources))).fetchall()
+
 @app.post("/api/books/{bid}/model-answer")
 def model_answer(bid: str, body: ModelAnswer):
     with db() as c:
@@ -452,8 +458,11 @@ def model_answer(bid: str, body: ModelAnswer):
         mode = {"openai": "OpenAI", "claude": "Claude", "gemini": "Gemini", "ollama": "Ollama"}[body.provider]
         if body.marks:
             mode += f" · {body.marks} marks"
-        return entry(c, bid, "chat", body.question.strip(),
-                     [point.model_dump() for point in body.points], body.sources, mode)
+        parts = [point.model_dump() for point in body.points]
+        if retrieval.topic_query(body.question):
+            rows = retrieval.safe_rows(study_rows(c, bid, body.sources))
+            parts.extend(retrieval.topic_index(body.question, rows))
+        return entry(c, bid, "chat", body.question.strip(), parts, body.sources, mode)
 
 
 @app.post("/api/books/{bid}/study/{action}")
@@ -470,10 +479,7 @@ def study(bid: str,action: str,body: Study):
                 text = ("Subject: " + subject if subject and not retrieval.unsafe(subject)
                         else "No subject is available. Set one in Account → Notebook settings → Edit notebook details.")
                 return entry(c, bid, "chat", body.question.strip(), [{"text": text}], body.sources, "Notebook details")
-        rows = c.execute("""select ch.*,p.title,s.name,s.unit from chunks ch join pages p using(source,n)
-                        join sources s on s.id=ch.source where s.book=? and
-                        ch.source in (select value from json_each(?)) order by s.rowid,ch.n,ch.rowid""",
-                         (bid,json.dumps(body.sources))).fetchall()
+        rows = study_rows(c, bid, body.sources)
         last = c.execute("select title from entries where book=? and kind='chat' and scope=? order by rowid desc limit 1",
                          (bid,json.dumps(body.sources))).fetchone()
     q = body.question.strip()
@@ -482,7 +488,14 @@ def study(bid: str,action: str,body: Study):
         if last and retrieval.unsafe(last[0]):
             last = None
     if action == "chat" and q:
-        if body.marks:
+        if retrieval.overview_query(q):
+            hits = retrieval.overview_rows(q, rows)
+            mode = "Source overview"
+            index = retrieval.topic_index(q, rows) if retrieval.topic_query(q) else []
+            parts = retrieval.overview(hits) + (index or retrieval.summarize(hits))
+            if not parts:
+                parts = [{"text": "No eligible text found. Check the selected files, extracted text and OCR. Sensitive passages are excluded."}]
+        elif body.marks:
             if body.marks not in (2,5,10,15):
                 raise HTTPException(400,"Choose 2, 5, 10 or 15 marks.")
             mode,parts = retrieval.exam(q,rows,body.marks)
@@ -513,7 +526,7 @@ def study(bid: str,action: str,body: Study):
         parts = retrieval.practice(rows)
         mode = "Fill in the blank"
     elif action in ("search", "context"):
-        matches = rows[:6] if q == "Summarize my selected sources" else retrieval.rank(q, rows)
+        matches = retrieval.overview_rows(q, rows) if retrieval.overview_query(q) else retrieval.rank(q, rows)
         return [dict(text=r["body"],heading=r["title"],ref=retrieval.cite(r)) for r in matches]
     else:
         raise HTTPException(400,"Choose a study tool or ask a question.")

@@ -3,6 +3,11 @@ import policy from './studyPolicy.json' with {type:'json'}
 const normalize=value=>value.normalize('NFKC').replace(/\p{Cf}/gu,'').replace(/\s+/g,' ').trim()
 const blocked=policy.blocked.map(pattern=>new RegExp(pattern,'i'))
 const subject=new RegExp(policy.subject,'i')
+const overview=new RegExp(policy.overview,'i')
+const topics=new RegExp(policy.topics,'i')
+const general=new RegExp(policy.general,'i')
+export const topicQuery=q=>topics.test(normalize(q))
+export const overviewQuery=q=>topicQuery(q)||overview.test(normalize(q))||general.test(normalize(q))
 export const system=policy.system
 export const unsafe=value=>{
   const text=normalize(value)

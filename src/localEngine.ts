@@ -1,5 +1,5 @@
-import {unsafe,subjectQuery,refusal} from './guard.mjs'
-import {currentAccount,generate,names,guestSettings,settingsFor,isWeb} from './answerModel'
+import {unsafe,subjectQuery,topicQuery,overviewQuery,refusal} from './guard.mjs'
+import {currentAccount,generate,modelFailure,names,guestSettings,settingsFor,isWeb} from './answerModel'
 import {openDB} from 'idb'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
 import type {Book, Entry, Notebook, Page, Part, Ref, Source} from './data'
@@ -344,6 +344,59 @@ function err(detail: string): never {
   throw new Error(detail)
 }
 
+function topicIndex(question:string,rows:ChunkRow[]):Part[]{
+  const seen=new Set<string>()
+  const parts:Part[]=[]
+  for(const row of rows){
+    if(/\bpdfs?\b/i.test(question)&&!/\.pdf$/i.test(row.name))continue
+    const lines=row.body.split('\n').map(l=>l.trim()).filter(Boolean)
+    const headings=[row.title,...lines.filter(l=>/^(?:#+\s+|(?:unit|chapter|module|lesson)\s+\d|[•▪]\s+|\d+(?:\.\d+)*[.)]\s+)/i.test(l)&&l.length<=120)]
+    const labels:string[]=[]
+    for(const heading of headings){
+      const label=heading.replace(/^[#•▪\s]+/,'').trim()
+      const key=label.toLowerCase().replace(/\s+/g,' ')
+      if(!label||seen.has(key)||/^(?:page|slide|section)?\s*\d+$/i.test(label))continue
+      seen.add(key)
+      labels.push(label)
+    }
+    if(labels.length)parts.push({text:'• '+labels.join(' · '),ref:{...cite(row),quote:row.body.slice(0,240)}})
+  }
+  if(parts.length)parts[0].heading='Source headings'
+  return parts
+}
+
+// Allocate one passage per selected document before sampling later pages.
+function overviewRows(question:string,rows:ChunkRow[]){
+  const groups=new Map<string,ChunkRow[]>()
+  const pdfOnly=/\bpdfs?\b/i.test(question)
+  for(const row of rows){
+    if(pdfOnly&&!/\.pdf$/i.test(row.name))continue
+    if(!groups.has(row.source))groups.set(row.source,[])
+    groups.get(row.source)!.push(row)
+  }
+  const docs=[...groups.values()].slice(0,6)
+  const counts=docs.map(()=>0)
+  const order:number[]=[]
+  for(let round=0;round<6&&order.length<6;round++){
+    for(const [i,doc] of docs.entries()){
+      if(round>=doc.length||order.length===6)continue
+      counts[i]++
+      order.push(i)
+    }
+  }
+  const used=docs.map(()=>0)
+  return order.map(i=>{
+    const at=used[i]++
+    return docs[i][counts[i]===1?0:Math.round(at*(docs[i].length-1)/(counts[i]-1))]
+  })
+}
+
+function chatRows(question:string,rows:ChunkRow[]){
+  if(overviewQuery(question))return overviewRows(question,rows)
+  const matches=evidence(question,answerRows(question,rows))
+  return matches.length?matches:rankRows(question,rows)
+}
+
 type ModelAnswer={revision:string,id:string|undefined,mode:string,parts?:Part[]}
 async function modelAnswer(bid:string,body:unknown):Promise<ModelAnswer|undefined>{
   const id=await currentAccount()
@@ -356,17 +409,15 @@ async function modelAnswer(bid:string,body:unknown):Promise<ModelAnswer|undefine
   const store=await loadStore()
   if(!sources.length||!sources.every(key=>store.sources.some(s=>s.book===bid&&s.id===key)))return
   const rows=safeRows(buildRows(store,sources))
-  const pool=answerRows(question,rows)
-  const matches=evidence(question,pool)
-  const hits=(matches.length?matches:/^summari[sz]e my selected sources/i.test(question)?rows:rankRows(question,rows)).slice(0,6)
+  const hits=chatRows(question,rows).slice(0,6)
   if(!hits.length)return
   const name=names[settings.provider]
   try{
     const points=await generate(id,settings,question,hits.map(h=>h.body.slice(0,1800)),marks)
     if(!points.length)return {id,revision,mode:name+' · No supported answer · Excerpts'}
     return {id,revision,mode:name+(marks?' · '+marks+' marks':''),parts:points.map(({text,index})=>({text,ref:cite(hits[index])}))}
-  }catch{
-    return {id,revision,mode:name+' unavailable · Source excerpts'}
+  }catch(error){
+    return {id,revision,mode:name+' · '+modelFailure(error)+' · Source excerpts'}
   }
 }
 export async function localRequest<T>(url:string,body?:unknown,method=body?'POST':'GET'):Promise<T>{
@@ -554,7 +605,7 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
 
     if(guarded&&unsafe(q))err(refusal)
     if (action === 'search'||action==='context') {
-      const found=/^summari[sz]e my selected sources$/i.test(q)?rows.slice(0,6):rankRows(q, rows)
+      const found=overviewQuery(q)?overviewRows(q,rows):rankRows(q,rows)
       return found.map(r => ({text: r.body, heading: r.title, ref: cite(r)})) as T
     }
 
@@ -566,9 +617,7 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
       mode='Notebook details'
       parts=[{text:book.subject&&!unsafe(book.subject)?'Subject: '+book.subject:'No subject is available. Set one in Account → Notebook settings → Edit notebook details.'}]
     } else if (action === 'chat' && q) {
-      const pool = answerRows(q, rows)
-      let hits = evidence(q, pool)
-      if (!hits.length) hits = rankRows(q, rows)
+      const hits=chatRows(q,rows)
       if (req.marks) {
         const counts: Record<number, number> = {2: 1, 5: 3, 10: 5, 15: 7}
         const limit = counts[req.marks]
@@ -580,14 +629,21 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
         }))
         if (parts.length && parts.length < limit) mode += ' · Limited evidence'
       } else {
-        parts = hits.slice(0, 4).map(r => ({...excerpt(r, q), heading: r.title}))
+        parts = hits.slice(0, overviewQuery(q)?6:4).map(r => ({...excerpt(r, q), heading: r.title}))
       }
       if (!parts.length) {
-        parts = [{text: "I couldn't find an answer in the selected sources. Try a different term or include more sources."}]
+        parts = [{text: overviewQuery(q)?"No eligible text found. Check the selected files, extracted text and OCR. Sensitive passages are excluded.":"I couldn't find an answer in the selected sources. Try a different term or include more sources."}]
       }
       if(answer){
         mode=answer.mode
         if(answer.parts)parts=answer.parts
+      }
+      if(topicQuery(q)){
+        const index=topicIndex(q,rows)
+        if(index.length){
+          parts=[...(answer?.parts||[]),...index]
+          mode=answer?answer.mode.replace('Source excerpts','Topic index'):'Topic index'
+        }
       }
     } else if (action === 'summary' || action === 'guide') {
       title = action === 'summary' ? 'Source summary' : 'Study guide'

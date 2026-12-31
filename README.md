@@ -135,3 +135,7 @@ npm.cmd run test:ocr
 ### Chat safety
 
 Subject questions use the notebook subject field. Chat checks selected passages for common instruction overrides, credential patterns and source code filenames before composing an answer, showing fallback excerpts or preparing a prompt to share. The Vercel relay reconstructs the prompt and sets its own instructions. These checks can miss disguised content or omit legitimate programming material. Review prompts before sharing. Source search and the document reader still show original text, and existing chat history is unchanged.
+
+### Questions about the whole notebook
+
+Try “What is in the PDFs?”, “What should I study?”, “Summarize everything” or “List all topics”. Overview answers sample up to six eligible passages across selected sources, prioritizing a first passage from each file. Questions explicitly about PDFs use only selected PDFs. In-app topic lists also collect distinct page and section headings across eligible pages with citations. Headings depend on the text and OCR available, so they may miss concepts without headings. External chat handoffs use the sampled passages only.

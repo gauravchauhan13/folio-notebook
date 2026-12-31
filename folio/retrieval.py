@@ -246,6 +246,57 @@ def subject_query(value):
     return re.fullmatch(_policy["subject"], normalized(value), re.I) is not None
 
 
+def topic_query(question):
+    return re.fullmatch(_policy["topics"], normalized(question), re.I) is not None
+
+
+def overview_query(question):
+    text = normalized(question)
+    return any(re.fullmatch(_policy[key], text, re.I) for key in ("overview", "topics", "general"))
+
+
+def topic_index(question, rows):
+    seen = set()
+    parts = []
+    pdf_only = re.search(r"\bpdfs?\b", question, re.I)
+    for row in rows:
+        if pdf_only and not row["name"].lower().endswith(".pdf"):
+            continue
+        lines = [line.strip() for line in row["body"].splitlines()]
+        headings = [row["title"]] + [line for line in lines if len(line) <= 120 and re.match(
+            r"^(?:#+\s+|(?:unit|chapter|module|lesson)\s+\d|[•▪]\s+|\d+(?:\.\d+)*[.)]\s+)", line, re.I)]
+        labels = []
+        for heading in headings:
+            label = heading.lstrip("#•▪ ").strip()
+            key = normalized(label).lower()
+            if not key or key in seen or re.fullmatch(r"(?:page|slide|section)?\s*\d+", key):
+                continue
+            seen.add(key)
+            labels.append(label)
+        if labels:
+            parts.append({"text": "• " + " · ".join(labels), "ref": dict(cite(row), quote=row["body"][:240])})
+    if parts:
+        parts[0]["heading"] = "Source headings"
+    return parts
+
+
+def overview_rows(question, rows):
+    pdf_only = re.search(r"\bpdfs?\b", question, re.I)
+    groups = {}
+    for row in rows:
+        if not pdf_only or row["name"].lower().endswith(".pdf"):
+            groups.setdefault(row["source"], []).append(row)
+    order = [key for index in range(6) for key, doc in groups.items() if index < len(doc)][:6]
+    used = Counter()
+    hits = []
+    for key in order:
+        doc = groups[key]
+        at = used[key] * (len(doc) - 1) / max(1, order.count(key) - 1)
+        hits.append(doc[round(at)])
+        used[key] += 1
+    return hits
+
+
 def safe_rows(rows):
     return [r for r in rows if not any(unsafe(r[key]) for key in ("title", "name", "unit", "body") if key in r.keys())]
 

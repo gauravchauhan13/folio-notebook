@@ -44,11 +44,21 @@ try{
   await p.route('**/api/books',r=>r.fulfill({status:404}))
   await p.route('https://folio-test.supabase.co/**',r=>r.fulfill({json:user}))
   const calls=[]
+  let overviewPrompt
   for(const url of ['https://generativelanguage.googleapis.com/**','http://127.0.0.1:11434/api/chat','**/api/answer']){
     await p.route(url,async r=>{
       const req=r.request()
       const input=req.postDataJSON()
       const vendor=input.provider||(input.messages?'ollama':'gemini')
+      if(vendor==='gemini'&&req.postData().includes('list all the topic')){
+        const text=JSON.stringify({points:[{text:'The main topics are plant biology and mechanics.',source:1}]})
+        return r.fulfill({json:{candidates:[{content:{parts:[{text}]}}]}})
+      }
+      if(vendor==='gemini'&&req.postData().includes('what is in the pdfs')){
+        overviewPrompt=JSON.parse(input.contents[0].parts[0].text)
+        const text=JSON.stringify({points:[{text:'Photosynthesis and gravity',source:2}]})
+        return r.fulfill({json:{candidates:[{content:{parts:[{text}]}}]}})
+      }
       calls.push(vendor)
       assert(req.postData().includes('genetic')||vendor==='ollama'&&req.postData().includes('precipitation'))
       if(vendor==='gemini')assert.equal(req.headers()['x-goog-api-key'],'test-private-value')
@@ -141,6 +151,32 @@ try{
       await p.getByText('Response from '+provider).waitFor()
       assert.equal(await p.getByText('invalid reference').count(),0)
       assert.equal(await p.getByText('DashboardScreen.kt').count(),0)
+      if(provider==='gemini'){
+        const pdf=await browser.newPage()
+        const files=[]
+        for(const [name,topic] of [['Plants','Photosynthesis'],['Physics','Gravity']]){
+          await pdf.setContent(Array.from({length:7},(_,i)=>'<p style="break-after:page">'+topic+' is the main topic of this lecture on page '+(i+1)+'.</p>').join(''))
+          files.push({name:name+'.pdf',mimeType:'application/pdf',buffer:await pdf.pdf()})
+        }
+        await pdf.close()
+        await p.locator('input[type=file]').first().setInputFiles(files)
+        await p.locator('button.source').filter({hasText:'Physics.pdf'}).waitFor()
+        await p.getByLabel('Ask a question').fill('what is in the pdfs')
+        await p.getByTitle('Send question').click()
+        await p.getByText('Photosynthesis and gravity',{exact:true}).waitFor()
+        assert.equal(overviewPrompt.passages.length,6)
+        assert(overviewPrompt.passages.some(p=>p.text.includes('Photosynthesis')))
+        assert(overviewPrompt.passages.some(p=>p.text.includes('Gravity')))
+        assert(!JSON.stringify(overviewPrompt).includes('genetic'))
+        assert(overviewPrompt.passages.some(p=>p.text.includes('page 7')))
+        await p.getByLabel('Ask a question').fill('list all the topic')
+        await p.getByTitle('Send question').click()
+        await p.getByText('The main topics are plant biology and mechanics.',{exact:true}).waitFor()
+        const answer=await p.locator('article').last().innerText()
+        for(const topic of ['Gravity','Photosynthesis']){
+          for(let n=1;n<=7;n++)assert(answer.includes(topic+' is the main topic of this lecture on page '+n),answer)
+        }
+      }
     }
   }
   assert.deepEqual(calls,['gemini','openai','claude','ollama'])

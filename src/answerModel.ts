@@ -70,6 +70,13 @@ export async function saveSettings(id:string,settings:Settings,apiKey:string){
   window.dispatchEvent(new Event('folio-answer-settings'))
 }
 const schema={type:'object',properties:{points:{type:'array',items:{type:'object',properties:{text:{type:'string'},source:{type:'integer'}},required:['text','source']}}},required:['points']}
+class ModelError extends Error {}
+export function modelFailure(error:unknown){
+  if(error instanceof ModelError)return error.message
+  if(error instanceof Error&&error.name==='TimeoutError')return 'Request timed out'
+  if(error instanceof SyntaxError)return 'Incomplete model response'
+  return 'Unavailable, check connection and AI settings'
+}
 export async function generate(id:string|undefined,settings:Saved,question:string,passages:string[],marks?:number){
   if(await currentAccount()!==id)throw Error('Account changed')
   const prompt=studyPrompt(question,passages,marks)
@@ -101,9 +108,14 @@ export async function generate(id:string|undefined,settings:Saved,question:strin
     model:settings.model,stream:false,format:schema,messages:[{role:'system',content:system},{role:'user',content:prompt}],options:{temperature:0.2,num_predict:1200}
   }
   const res=await fetch(endpoint,{method:'POST',headers,body:JSON.stringify(relay||body),credentials:'omit',redirect:'error',referrerPolicy:'no-referrer',signal:AbortSignal.timeout(45000)})
-  if(!res.ok)throw Error('Model unavailable')
+  if(res.status===429)throw new ModelError('Rate limit or quota reached')
+  if(res.status===401||res.status===403)throw new ModelError('Check sign-in and API access')
+  if(res.status===404)throw new ModelError('Check the model name')
+  if(res.status===400)throw new ModelError('Check the API key and model settings')
+  if(!res.ok)throw new ModelError('Provider unavailable')
   const reply=await res.json()
   const raw=relay?reply.text:google?reply.candidates?.[0]?.content?.parts?.filter((p:{thought?:boolean})=>!p.thought).map((p:{text:string})=>p.text).join(''):reply.message?.content
+  if(typeof raw!=='string'||!raw.trim())throw new ModelError('No usable response from provider')
   const points=JSON.parse(raw.trim().replace(/^```(?:json)?\s*|\s*```$/g,'')).points
   if(!Array.isArray(points))throw Error('Invalid model response')
   return points.filter(x=>typeof x?.text==='string'&&x.text.trim()&&x.text.length<=2400&&!unsafe(x.text)&&!(/https?:\/\//i.test(x.text))&&Number.isInteger(x.source)&&x.source>0&&x.source<=passages.length)

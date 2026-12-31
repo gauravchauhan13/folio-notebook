@@ -78,3 +78,4 @@ Run the Python suite, production build and the Chrome suites from the README. Th
 
 - [x] Place export and restore directly inside the navbar account panel.
 - [x] Handle subject metadata locally and screen study questions, selected context, fallback excerpts and generated chat answers.
+- [x] Answer broad study questions with representative source passages and add cited heading lists across selected pages.

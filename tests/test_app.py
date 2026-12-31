@@ -129,6 +129,15 @@ def test_real_upload_and_cleanup(client,tmp_path):
     sid=client.post(url+"/sources",files={"file":("study.pdf",path.read_bytes())}).json()["id"]
     assert client.get(f"/api/sources/{sid}/image/2").content.startswith(b"\x89PNG")
     assert client.get(f"/api/sources/{sid}/pages/2").json()["title"]=="Last"
+    for action in ("chat", "context"):
+        response = study(client,b,[sid],"what is in the pdfs",action).json()
+        parts = response["parts"] if action == "chat" else response
+        assert [part["ref"]["n"] for part in parts] == [1,2]
+    topics=study(client,b,[sid],"list all the topic").json()["parts"]
+    assert [p["text"] for p in topics] == ["• First", "• Last"]
+    assert [p["ref"]["n"] for p in topics] == [1,2]
+    for question in ["What should I study?", "Summarize everything", "Which topics are covered?"]:
+        assert study(client,b,[sid],question,"context").json()
     result=study(client,b,[sid],"prism").json()
     assert result["parts"][0]["ref"]["n"]==2
     result=study(client,b,[sid],"","summary").json()

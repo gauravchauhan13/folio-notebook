@@ -1,5 +1,5 @@
-import {subjectQuery,unsafe,refusal,studyPrompt} from './guard.mjs'
-import {currentAccount,isWeb,names,settingsFor,webChats,generate,guestSettings} from './answerModel'
+import {subjectQuery,topicQuery,unsafe,refusal,studyPrompt} from './guard.mjs'
+import {currentAccount,isWeb,names,settingsFor,webChats,generate,modelFailure,guestSettings} from './answerModel'
 import {AnswerNotice,AnswerSettings} from './AnswerSettings'
 import {SlidingNav} from './SlidingNav'
 import {BackgroundSync,useIdentity} from './Cloud'
@@ -377,7 +377,17 @@ Training cycle
           const hits=await api<Part[]>(base+'/study/context',{question:q,sources:selected})
           if(!hits.length)throw Error('No matching passages. Try a term from the selected sources.')
           const points=await generate(account,settings,q,hits.slice(0,6).map(hit=>hit.text.slice(0,1800)),marks)
-            .catch(()=>{throw Error('Could not reach '+names[settings.provider]+'. Check AI models or choose the desktop model.')})
+            .catch(error=>{
+              if(!topicQuery(q))throw Error(names[settings.provider]+' · '+modelFailure(error))
+              toast(names[settings.provider]+' · '+modelFailure(error)+'. Showing local topics.')
+              return []
+            })
+          if(!points.length&&topicQuery(q)){
+            await api(base+'/study/chat',{question:q,sources:selected,marks})
+            await load()
+            scrollEnd()
+            return
+          }
           if(!points.length)throw Error('The model could not support an answer from these sources.')
           if(await currentAccount()!==account)throw Error('Account changed. Please ask again.')
           await api(base+'/model-answer',{question:q,sources:selected,marks,provider:settings.provider,
@@ -476,7 +486,10 @@ Training cycle
         <div className="scroll" ref={scroller}>
           {!chats.length&&!pending&&<div className="welcome"><Spark/><h2>{selected.length?'What are you studying?':'Start with your sources'}</h2>
             <p>{selected.length?'Ask a question or create a summary from your selected sources.':'Add or select a presentation or PDF to begin.'}</p>
-            {selected.length?<button className="secondary" onClick={()=>study('chat','Summarize my selected sources')}>Summarize my selected sources</button>:<button className="primary" disabled={work} onClick={sources.length?()=>tab('Sources'):addSources}>{sources.length?'Select sources':'Add sources'}</button>}
+            {selected.length?<div className="study-prompts">
+              <button className="secondary" onClick={()=>study('chat','Summarize my selected sources')}>Summarize my selected sources</button>
+              <button className="secondary" onClick={()=>study('chat','List all topics')}>List all topics</button>
+            </div>:<button className="primary" disabled={work} onClick={sources.length?()=>tab('Sources'):addSources}>{sources.length?'Select sources':'Add sources'}</button>}
           </div>}
           {chats.map(e=>{
             const saved=notes.some(n=>n.mode==='Saved answer'&&n.title===e.title.slice(0,160))

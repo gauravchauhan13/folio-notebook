@@ -137,3 +137,6 @@ details.cloud-ui:not([open]){display:block}
 .cloud-ui .model-picker{border:1px solid var(--line);padding:10px}
 .chat>header .model-launch{flex:none}
 @media(max-width:420px){.chat>header .model-launch{padding:6px 9px;font-size:11px}}
+
+.study-prompts{display:flex;justify-content:center;flex-wrap:wrap;gap:8px}
+.study-prompts .secondary{max-width:100%;padding:8px 14px}
