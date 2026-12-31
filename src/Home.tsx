@@ -1,6 +1,7 @@
+import {Backup} from './Backup'
 import {SlidingNav} from './SlidingNav'
 import {Cloud,useIdentity} from './Cloud'
-import {useEffect,useRef,useState} from 'react'
+import {useEffect,useRef,useState,type ReactNode} from 'react'
 import {Timer,StickyNote,Bookmark,CalendarRange,X,ChevronRight,CircleUserRound,LibraryBig,Search,Settings,PenLine,Layers,NotebookPen} from 'lucide-react'
 import {api,Book,Notebook,Source} from './data'
 import {ReviewData,schedulePath,weak,queue} from './revisionData'
@@ -50,7 +51,7 @@ const destinations=[
   ['notebooks','My notebooks',LayoutGrid],
 ] as const
 export function StudyNavigation({dialog,active,empty,busy,create,settings,books,current,read}:Omit<Props,'open'>&{
-  dialog?:string,active:string,empty:boolean,busy:boolean,create:Props['create'],settings:()=>void
+  dialog?:string,active:string,empty:boolean,busy:boolean,create:Props['create'],settings:(dismiss:()=>void)=>ReactNode
 }){
   const [menu,toggle]=useState(false)
   function visit(id:string){
@@ -70,7 +71,7 @@ export function StudyNavigation({dialog,active,empty,busy,create,settings,books,
       {destinations.map(([id,label,Icon])=><button key={id} title={label} aria-label={label} disabled={busy}
         aria-current={active===id?'page':undefined} onClick={()=>visit(id)}><Icon/></button>)}
     <div className="space"/>
-    <button title="Account and settings" aria-label="Account" aria-haspopup="dialog" aria-expanded={menu} data-dialog-active={menu||dialog==='Notebook settings'||dialog==='Library settings'?'':undefined} disabled={busy} onClick={()=>toggle(true)}><Account/></button>
+    <button title="Account and settings" aria-label="Account" aria-haspopup="dialog" aria-expanded={menu} data-dialog-active={menu?'':undefined} disabled={busy} onClick={()=>toggle(true)}><Account/></button>
   </SlidingNav>
   {menu&&<AccountMenu books={books} current={current} read={read} create={create} dismiss={()=>toggle(false)} settings={settings}/>}</>
 }
@@ -145,7 +146,7 @@ export function Dashboard({books,current,open,create,read}:Props){
   </div></div>
 }
 
-function AccountMenu({books,current,create,read,dismiss,settings}:Omit<Props,'open'>&{dismiss:()=>void,settings:()=>void}){
+function AccountMenu({books,current,create,read,dismiss,settings}:Omit<Props,'open'>&{dismiss:()=>void,settings:(dismiss:()=>void)=>ReactNode}){
   const account=useRef<HTMLDialogElement>(null)
   useEffect(()=>{account.current?.showModal()},[])
   const user=useIdentity()
@@ -177,11 +178,13 @@ function AccountMenu({books,current,create,read,dismiss,settings}:Omit<Props,'op
           </button>
           <button title="Close account" aria-label="Close account" onClick={dismiss}><X/></button>
         </div>
-        <button className="account-settings" title={current?'Notebook settings':'Library settings'} onClick={()=>{dismiss();settings()}}>
-          <Settings/>{current?'Notebook settings':'Library settings'}<ChevronRight/>
-        </button>
       </section>
+      <Backup/>
       <Cloud book={current}/>
+      <details className="cloud-ui account-options">
+        <summary title={current?'Notebook settings':'Study tools'}><Settings/>{current?'Notebook settings':'Study tools'}</summary>
+        {settings(dismiss)}
+      </details>
       {!current?<><button className="home-summary" onClick={()=>{dismiss();create()}}><CircleUserRound/>0 notebooks<Plus/></button>
         <div className="activity start-guide"><b>How to begin</b>
           <ol><li>Name your notebook</li><li>Add your study material</li><li>Ask a question or practise</li></ol>

@@ -27,9 +27,9 @@ export function Backup(){
     }catch(e){fail(e instanceof Error?e.message:'Could not complete the backup operation.')}
     finally{setBusy('')}
   }
-  return <section className="library-backup" aria-label="Library backup">
+  return <section className="cloud-ui library-backup" aria-label="Library backup">
     <h3>Backup and restore</h3>
-    <p>Save all notebooks, notes and original files from this {mode} library in one ZIP.</p>
+    <p>Save this {mode} library, including original files, as a ZIP.</p>
     <div className="backup-actions">
       <button disabled={!!busy} onClick={()=>run()}><Download/>Export library</button>
       <button disabled={!!busy} onClick={()=>input.current?.click()}><FolderOpen/>Restore library</button>
@@ -39,6 +39,6 @@ export function Backup(){
       e.target.value=''
       if(f)void run(f)
     }}/>
-    {error?<p role="alert">{error}</p>:<p role="status">{busy||'Restore replaces this library. Only use a trusted Folio '+mode+' backup.'}</p>}
+    {error?<p role="alert">{error}</p>:<p role="status">{busy||'Restore replaces all notebooks. Use a trusted Folio '+mode+' backup.'}</p>}
   </section>
 }

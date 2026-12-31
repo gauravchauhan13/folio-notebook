@@ -438,8 +438,12 @@ def model_answer(bid: str, body: ModelAnswer):
         validate(c, bid, body.sources)
         if not body.question.strip() or body.marks not in (0, 2, 5, 10, 15):
             raise HTTPException(400, "Check your question and marks.")
+        if retrieval.unsafe(body.question) or retrieval.subject_query(body.question):
+            raise HTTPException(400, "Ask a study question.")
         for point in body.points:
             ref = point.ref
+            if retrieval.unsafe(point.text) or retrieval.unsafe(ref.quote) or "://" in point.text:
+                raise HTTPException(400, "This answer cannot be included in chat.")
             if ref.source not in body.sources or not c.execute(
                 "select 1 from chunks where source=? and n=? and field=? and body=?",
                 (ref.source, ref.n, ref.field, ref.quote),
@@ -456,6 +460,16 @@ def model_answer(bid: str, body: ModelAnswer):
 def study(bid: str,action: str,body: Study):
     with db() as c:
         validate(c,bid,body.sources)
+        if action in ("chat", "context"):
+            if retrieval.unsafe(body.question):
+                raise HTTPException(400, "Ask a study question without sensitive information or commands.")
+            if retrieval.subject_query(body.question):
+                if action == "context":
+                    return []
+                subject = get(c, "books", bid)["subject"]
+                text = ("Subject: " + subject if subject and not retrieval.unsafe(subject)
+                        else "No subject is available. Set one in Account → Notebook settings → Edit notebook details.")
+                return entry(c, bid, "chat", body.question.strip(), [{"text": text}], body.sources, "Notebook details")
         rows = c.execute("""select ch.*,p.title,s.name,s.unit from chunks ch join pages p using(source,n)
                         join sources s on s.id=ch.source where s.book=? and
                         ch.source in (select value from json_each(?)) order by s.rowid,ch.n,ch.rowid""",
@@ -463,6 +477,10 @@ def study(bid: str,action: str,body: Study):
         last = c.execute("select title from entries where book=? and kind='chat' and scope=? order by rowid desc limit 1",
                          (bid,json.dumps(body.sources))).fetchone()
     q = body.question.strip()
+    if action in ("chat", "context"):
+        rows = retrieval.safe_rows(rows)
+        if last and retrieval.unsafe(last[0]):
+            last = None
     if action == "chat" and q:
         if body.marks:
             if body.marks not in (2,5,10,15):
@@ -494,7 +512,7 @@ def study(bid: str,action: str,body: Study):
         title = "Flashcards" if action == "cards" else "Practice quiz"
         parts = retrieval.practice(rows)
         mode = "Fill in the blank"
-    elif action == "search":
+    elif action in ("search", "context"):
         matches = rows[:6] if q == "Summarize my selected sources" else retrieval.rank(q, rows)
         return [dict(text=r["body"],heading=r["title"],ref=retrieval.cite(r)) for r in matches]
     else:

@@ -18,7 +18,7 @@ After the first online load of a production static build, the browser can instal
 
 ## Answer settings on the web and desktop
 
-Use the **Account** icon at the end of the navigation bar on any screen. The pencil edits your display name. The settings row opens library or notebook controls, including backups.
+Use the **Account** icon at the end of the navigation bar on any screen. The pencil edits your display name. Export and restore are available directly below your profile. Expand Study tools or Notebook settings for device preferences.
 
 Open **Account → Answer settings** or **AI models** in notebook chat. ChatGPT, Gemini, Claude and Local model have shortcuts. Use **More models and API keys** for other options. Pick one option and save it. Folio keeps the preference per account on this browser. Guests can use external chats or local Ollama for the current tab. Sign in to save a model or personal key. New users start with source excerpts in the web app and the built-in model on desktop.
 
@@ -62,8 +62,8 @@ Use **Studio → Sticky notes → +** to pin a colored reminder to a notebook. C
 
 The static site uses IndexedDB, keyword retrieval and PDF.js. Use a modern browser on HTTPS or localhost. Notebooks stay in that browser profile and site origin. The initial load migrates existing localStorage notebooks. Old uploads whose originals were already lost retain extracted text only. Reimport those files to get original previews. The web interface runs English OCR locally on PDF uploads with missing page text. For existing files, use the source menu → Retry OCR for missing pages, or open Extracted text → Run OCR on this page. Check names, formulas and numbers against the original. The Python version uses its own SQLite library. These two stores do not sync.
 
-- **Browser** — Open Account → Library settings or Notebook settings and choose **Export library**. The unencrypted ZIP includes the entire browser library and available originals. Restore only your own backups. Restore replaces all browser notebooks. Export the current library first. ZIP processing uses memory proportional to library size. Browser storage limits still apply.
-- **Desktop** — In Library settings or Notebook settings, choose **Export library** to download an unencrypted desktop ZIP up to 1 GB. **Restore library** replaces all desktop notebooks after confirmation. Export a copy first. Browser and desktop ZIP formats are separate.
+- **Browser** — Open Account and choose **Export library**. The unencrypted ZIP includes the entire browser library and available originals. Restore only your own backups. Restore replaces all browser notebooks. Export the current library first. ZIP processing uses memory proportional to library size. Browser storage limits still apply.
+- **Desktop** — In Account, choose **Export library** to download an unencrypted desktop ZIP up to 1 GB. **Restore library** replaces all desktop notebooks after confirmation. Export a copy first. Browser and desktop ZIP formats are separate.
 - **Optional full folder copy** — Stop Folio. Run the following PowerShell commands from the project directory. Use a new destination for each copy. The second command restores to a separate directory. The last two start Folio against that copy. Remove the environment variable to return to the default library.
 
 ~~~powershell
@@ -131,3 +131,7 @@ npm.cmd run test:nav
 npm.cmd run test:ocr
 ```
 
+
+### Chat safety
+
+Subject questions use the notebook subject field. Chat checks selected passages for common instruction overrides, credential patterns and source code filenames before composing an answer, showing fallback excerpts or preparing a prompt to share. The Vercel relay reconstructs the prompt and sets its own instructions. These checks can miss disguised content or omit legitimate programming material. Review prompts before sharing. Source search and the document reader still show original text, and existing chat history is unchanged.

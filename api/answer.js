@@ -1,3 +1,4 @@
+import {studyPrompt,system as instructions} from '../src/guard.mjs'
 // Vercel function for personal keys. Never log a request body, key or upstream error.
 const providers={
   openai:'https://api.openai.com/v1/responses',
@@ -18,10 +19,15 @@ export default async function answer(req,res){
   const bearer=req.headers.authorization
   if(!/^Bearer [^\s]+$/.test(bearer||''))return fail(401)
   if(!req.headers['content-type']?.startsWith('application/json'))return fail(415)
-  const {provider,model,prompt,instructions,apiKey}=req.body||{}
+  const {provider,model,prompt:raw,apiKey}=req.body||{}
   if(!Object.hasOwn(providers,provider)||typeof model!=='string'||!/^[\w.-]{1,96}$/.test(model)||
-    typeof prompt!=='string'||prompt.length>24000||typeof instructions!=='string'||instructions.length>1200||
+    typeof raw!=='string'||raw.length>24000||
     typeof apiKey!=='string'||!/^sk-[\x21-\x7e]{8,252}$/.test(apiKey))return fail(400)
+  let prompt
+  try{
+    const {question,passages,examMarks}=JSON.parse(raw)
+    prompt=studyPrompt(question,passages.map(p=>p.text),examMarks)
+  }catch{return fail(400)}
   try{
     const auth=await fetch(new URL('/auth/v1/user',process.env.VITE_SUPABASE_URL),{
       headers:{apikey:process.env.VITE_SUPABASE_PUBLISHABLE_KEY,Authorization:bearer},

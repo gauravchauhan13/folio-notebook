@@ -35,12 +35,11 @@ try {
   }
   await p.goto(url)
   await button('Account')
-  await p.locator('.account-settings').click()
   const downloadBackup=p.waitForEvent('download')
   await button('Export library')
   const backup=await downloadBackup
   assert.match(backup.suggestedFilename(),/^Folio-desktop-.*[.]zip$/)
-  const chooseBackup=p.locator('.settings input[type=file]')
+  const chooseBackup=p.locator('.library-backup input[type=file]')
   p.once('dialog',d=>d.accept())
   await chooseBackup.setInputFiles({name:'invalid.zip',mimeType:'application/zip',buffer:Buffer.from('invalid')})
   await p.locator('.library-backup [role=alert]').waitFor()

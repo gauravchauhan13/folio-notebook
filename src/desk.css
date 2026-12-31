@@ -96,15 +96,16 @@ details.cloud-ui:not([open]){display:block}
 .profile-name{display:grid;gap:3px;min-width:0}
 .profile-name small{color:var(--muted);font-size:12px;overflow-wrap:anywhere}
 .profile-line>button:last-child{width:30px;height:30px;background:var(--rail);border-radius:50%;flex:none}
-.account-settings{background:var(--rail);border-radius:24px;min-height:44px;font-weight:550;width:100%;padding:8px 14px;font-size:14px}
-.account-settings svg:last-child{margin-left:auto}
+.account-options .settings{gap:10px;overflow-wrap:anywhere}
+.account-options .settings>*{max-width:100%}
+.account-options .settings h3,.library-backup h3{font-size:14px;font-weight:600}
 .account-panel .cloud-ui>summary{display:flex;align-items:center;gap:8px}
 .account-panel .cloud-ui>summary::after{content:"+";margin-left:auto;font-size:18px}
 .account-panel .cloud-ui[open]>summary::after{content:"−"}
 
 .library-backup{width:100%;display:grid;gap:10px}
-.library-backup .backup-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(165px,100%),1fr));gap:8px;margin:4px 0}
-.library-backup .backup-actions button{background:var(--mint);border-radius:15px;min-height:54px;gap:9px;font-size:14px;font-weight:570;padding:10px}
+.library-backup .backup-actions{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(136px,100%),1fr));gap:8px;margin:4px 0}
+.library-backup .backup-actions button{background:var(--mint);border-radius:15px;min-height:46px;gap:6px;font-size:13px;font-weight:570;padding:7px}
 .library-backup .backup-actions button:last-child{background:var(--lilac)}
 .library-backup .backup-actions button:hover{filter:brightness(.96)}
 .library-backup input[hidden]{display:none}

@@ -1,3 +1,4 @@
+import {unsafe,subjectQuery,refusal} from './guard.mjs'
 import {currentAccount,generate,names,guestSettings,settingsFor,isWeb} from './answerModel'
 import {openDB} from 'idb'
 import {zipSync,unzipSync,strToU8,strFromU8} from 'fflate'
@@ -153,6 +154,10 @@ function buildRows(s: Store, scopeIds: string[]): ChunkRow[] {
     })
   }
   return rows
+}
+
+function safeRows(rows:ChunkRow[]){
+  return rows.filter(r=>![r.title,r.body,r.name,r.unit].some(value=>unsafe(value||'')))
 }
 
 function cite(row: ChunkRow): Ref {
@@ -345,10 +350,12 @@ async function modelAnswer(bid:string,body:unknown):Promise<ModelAnswer|undefine
   const settings=id?await settingsFor(id).catch(()=>null):guestSettings()
   if(!settings||settings.provider==='excerpts'||isWeb(settings.provider))return
   const {question='',sources=[],marks}=body as {question?:string,sources?:string[],marks?:number}
+  if(unsafe(question))err(refusal)
+  if(subjectQuery(question))return
   const revision=await libraryRevision()
   const store=await loadStore()
   if(!sources.length||!sources.every(key=>store.sources.some(s=>s.book===bid&&s.id===key)))return
-  const rows=buildRows(store,sources)
+  const rows=safeRows(buildRows(store,sources))
   const pool=answerRows(question,rows)
   const matches=evidence(question,pool)
   const hits=(matches.length?matches:/^summari[sz]e my selected sources/i.test(question)?rows:rankRows(question,rows)).slice(0,6)
@@ -540,10 +547,13 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
     if (!scope.length || !scope.every(id => allowed.has(id))) {
       err('Sources changed. Refresh and try again.')
     }
-    const rows = buildRows(s, scope)
+    const sourceRows = buildRows(s, scope)
+    const guarded=action==='chat'||action==='context'
+    const rows=guarded?safeRows(sourceRows):sourceRows
     const q = (req.question || '').trim()
 
-    if (action === 'search') {
+    if(guarded&&unsafe(q))err(refusal)
+    if (action === 'search'||action==='context') {
       const found=/^summari[sz]e my selected sources$/i.test(q)?rows.slice(0,6):rankRows(q, rows)
       return found.map(r => ({text: r.body, heading: r.title, ref: cite(r)})) as T
     }
@@ -552,7 +562,10 @@ async function requestLocked<T>(url: string, body?: unknown, method = body ? 'PO
     let mode = 'Excerpts'
     let parts: Part[] = []
 
-    if (action === 'chat' && q) {
+    if(action==='chat'&&subjectQuery(q)){
+      mode='Notebook details'
+      parts=[{text:book.subject&&!unsafe(book.subject)?'Subject: '+book.subject:'No subject is available. Set one in Account → Notebook settings → Edit notebook details.'}]
+    } else if (action === 'chat' && q) {
       const pool = answerRows(q, rows)
       let hits = evidence(q, pool)
       if (!hits.length) hits = rankRows(q, rows)
