@@ -233,6 +233,8 @@ Write up to three concise factual sentences answering the question, one per line
 Start each line with a single excerpt number in brackets, for example [1] The result is ...
 Each line must be directly supported by that excerpt. Preserve technical terms.
 If evidence is insufficient, output only UNKNOWN. Do not introduce outside facts."""
+    if len(hits)==1:
+        instruction += " There is only one excerpt. Begin each supported answer line with [1]."
     if marks:
         count = {2:1,5:3,10:5,15:7}[marks]
         instruction = instruction.replace("three concise factual sentences",f"{count} factual points")

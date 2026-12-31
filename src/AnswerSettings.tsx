@@ -1,5 +1,5 @@
 import {useEffect,useState} from 'react'
-import {Sparkles} from 'lucide-react'
+import {Sparkles,Cpu} from 'lucide-react'
 import {defaults,names,Provider,settingsFor,saveSettings,guestProvider,saveGuest,guestSettings,installedModels,isWeb,usesKey,keyLinks} from './answerModel'
 import {client} from './authClient'
 import {isBrowserMode} from './data'
@@ -63,15 +63,16 @@ export function AnswerSettings({id}:{id?:string}){
     select(next);if(next!==provider)edit(defaults[next]);setInstalled([]);enter('');report('');expand(true)
   }
   const quick=['chatgptWeb','geminiWeb','claudeWeb'] as const
+  const logos={chatgptWeb:'openai',geminiWeb:'gemini-color',claudeWeb:'claude-color'}
   const apis={chatgptWeb:'openai',geminiWeb:'gemini',claudeWeb:'claude'} as const
   return <section className="cloud-ui model-picker" aria-label="AI providers">
     <button type="button" className="picker-title" aria-expanded={expanded} onClick={()=>{expand(!expanded);enter('')}}>
       <Sparkles/>Answer settings<span aria-hidden="true">{expanded?'−':'+'}</span>
     </button>
     <div className="model-shortcuts">
-      {quick.map(item=><button type="button" disabled={busy} key={item}
-        aria-pressed={provider===item||provider===apis[item]} onClick={()=>choose(item)}>{names[item]}</button>)}
-      <button type="button" disabled={busy} aria-pressed={provider==='ollama'||(!isBrowserMode()&&provider==='excerpts')} onClick={()=>choose(isBrowserMode()||provider==='ollama'?'ollama':'excerpts')}>Local model</button>
+      {quick.map(item=><button type="button" disabled={busy} key={item} aria-label={names[item]} title={names[item]}
+        aria-pressed={provider===item||provider===apis[item]} onClick={()=>choose(item)}><img src={'/providers/'+logos[item]+'.svg'} alt="" width="25" height="25"/></button>)}
+      <button type="button" disabled={busy} aria-label="Local model" title="Local model" aria-pressed={provider==='ollama'||(!isBrowserMode()&&provider==='excerpts')} onClick={()=>choose(isBrowserMode()||provider==='ollama'?'ollama':'excerpts')}><Cpu aria-hidden="true"/></button>
     </div>
     {!expanded&&<button className="more-models" type="button" onClick={()=>expand(true)}>More models and API keys</button>}
     {expanded&&<form className="option-body model-options" onSubmit={e=>{e.preventDefault();void save()}}>

@@ -58,6 +58,9 @@ try{
   await p.goto(home)
   await p.setViewportSize({width:360,height:740})
   await click('Account')
+  await p.locator('.model-shortcuts img').evaluateAll(images=>Promise.all(images.map(image=>image.decode())))
+  assert.equal(await p.locator('.model-shortcuts img').count(),3)
+  assert.equal(await p.locator('.model-shortcuts svg').count(),1)
   await click('Local model')
   const tags='http://127.0.0.1:11434/api/tags'
   await p.route(tags,r=>r.abort())

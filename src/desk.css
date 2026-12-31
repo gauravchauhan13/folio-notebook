@@ -114,9 +114,10 @@ details.cloud-ui:not([open]){display:block}
 .model-picker .picker-title{justify-content:flex-start;font-size:14px;font-weight:620;padding:4px 0}
 .picker-title span{margin-left:auto;font-size:19px}
 .model-shortcuts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px}
-.model-shortcuts button{border-radius:13px;background:var(--mint);min-height:44px;font-weight:600;font-size:clamp(11px,3vw,13px);padding:4px}
+.model-shortcuts button{border-radius:13px;background:var(--mint);min-height:50px;display:grid;place-items:center;padding:6px}
+.model-shortcuts button :is(img,svg){display:block;width:25px;height:25px}
 .model-shortcuts button:nth-child(2){background:var(--lilac)}
-.model-shortcuts button:nth-child(3){background:var(--peach)}
+.model-shortcuts button:nth-child(3){background:#fff0e2}
 .model-shortcuts button:last-child{background:var(--pink,#f6c8cc)}
 .model-shortcuts button[aria-pressed=true]{box-shadow:inset 0 0 0 2px var(--ink)}
 .more-models{font-size:12px;color:var(--muted);padding:6px}
